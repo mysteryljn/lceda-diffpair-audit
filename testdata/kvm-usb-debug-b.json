@@ -1,0 +1,197 @@
+{
+  "negative": {
+    "alternativeRouteExists": false,
+    "end": "U5.6",
+    "endPadLeadInMm": 0.0,
+    "endPointMm": [
+      16.19504,
+      62.872620000000005
+    ],
+    "layerLengthMm": [
+      {
+        "id": 16,
+        "lengthMm": 11.276904010834704,
+        "name": "Inner2"
+      },
+      {
+        "id": 17,
+        "lengthMm": 3.4574675457988757,
+        "name": "Inner3"
+      },
+      {
+        "id": 1,
+        "lengthMm": 2.2987000000000055,
+        "name": "Top Layer"
+      }
+    ],
+    "layerSequence": [
+      "Top Layer",
+      "Inner2",
+      "Inner3",
+      "Top Layer",
+      "Inner2",
+      "Top Layer"
+    ],
+    "lengthMm": 17.03307155663358,
+    "net": "DBG_DM",
+    "start": "J6.B7",
+    "startPadLeadInMm": 1.7763568394002505e-15,
+    "startPointMm": [
+      11.06932,
+      65.18402
+    ],
+    "viaCount": 5
+  },
+  "notes": [
+    "Lengths are routed centerline distances in the board plane.",
+    "The geometry threshold is a review aid, not an impedance or eye-diagram result.",
+    "Pad-internal copper and via-barrel propagation delay are outside this measurement."
+  ],
+  "pcbUuid": "0cce753c1e5d3e52",
+  "positive": {
+    "alternativeRouteExists": false,
+    "end": "U5.5",
+    "endPadLeadInMm": 0.0,
+    "endPointMm": [
+      17.46504,
+      62.872620000000005
+    ],
+    "layerLengthMm": [
+      {
+        "id": 16,
+        "lengthMm": 11.32075635118498,
+        "name": "Inner2"
+      },
+      {
+        "id": 17,
+        "lengthMm": 3.4570662713493796,
+        "name": "Inner3"
+      },
+      {
+        "id": 1,
+        "lengthMm": 2.2987000000000037,
+        "name": "Top Layer"
+      }
+    ],
+    "layerSequence": [
+      "Top Layer",
+      "Inner2",
+      "Inner3",
+      "Top Layer",
+      "Inner2",
+      "Top Layer"
+    ],
+    "lengthMm": 17.076522622534366,
+    "net": "DBG_DP",
+    "start": "J6.B6",
+    "startPadLeadInMm": 0.0,
+    "startPointMm": [
+      9.57072,
+      65.18402
+    ],
+    "viaCount": 5
+  },
+  "projectUuid": "0aec7d5273384d20a14fbbb009d700ca",
+  "sampleStepMm": 0.2,
+  "separationIntervals": [
+    {
+      "endMm": [
+        9.69547972,
+        65.37047970666666
+      ],
+      "layerId": 16,
+      "layerName": "Inner2",
+      "maximumDistanceMm": 0.504169543186355,
+      "sampleCount": 4,
+      "startMm": [
+        9.57072,
+        65.18402
+      ]
+    },
+    {
+      "endMm": [
+        10.56894,
+        65.25106076
+      ],
+      "layerId": 16,
+      "layerName": "Inner2",
+      "maximumDistanceMm": 0.45463664857015096,
+      "sampleCount": 9,
+      "startMm": [
+        9.944999159999998,
+        65.62000083999999
+      ]
+    },
+    {
+      "endMm": [
+        8.7503,
+        63.24854
+      ],
+      "layerId": 17,
+      "layerName": "Inner3",
+      "maximumDistanceMm": 1.8999199999999998,
+      "sampleCount": 16,
+      "startMm": [
+        10.512000819999999,
+        63.71999956
+      ]
+    },
+    {
+      "endMm": [
+        8.7503,
+        60.949839999999995
+      ],
+      "layerId": 1,
+      "layerName": "Top Layer",
+      "maximumDistanceMm": 1.8999199999999998,
+      "sampleCount": 13,
+      "startMm": [
+        8.7503,
+        63.24854
+      ]
+    },
+    {
+      "endMm": [
+        10.434881702857142,
+        61.45500027999999
+      ],
+      "layerId": 16,
+      "layerName": "Inner2",
+      "maximumDistanceMm": 1.8999199999999998,
+      "sampleCount": 14,
+      "startMm": [
+        8.7503,
+        60.949839999999995
+      ]
+    },
+    {
+      "endMm": [
+        12.57966387142857,
+        61.45500027999999
+      ],
+      "layerId": 16,
+      "layerName": "Inner2",
+      "maximumDistanceMm": 0.7684371807561822,
+      "sampleCount": 6,
+      "startMm": [
+        11.604762885714285,
+        61.45500027999999
+      ]
+    },
+    {
+      "endMm": [
+        17.46504,
+        62.872620000000005
+      ],
+      "layerId": 16,
+      "layerName": "Inner2",
+      "maximumDistanceMm": 1.2699999999999996,
+      "sampleCount": 11,
+      "startMm": [
+        16.438194199999998,
+        63.32499908
+      ]
+    }
+  ],
+  "thresholdMm": 0.4
+}

@@ -1,0 +1,460 @@
+"""Geometry checks for a pair of routed PCB networks."""
+
+import heapq
+import math
+
+
+class AuditInputError(ValueError):
+    """The snapshot cannot be checked with the selected endpoint labels."""
+
+
+class RouteNotFoundError(AuditInputError):
+    """A selected endpoint cannot reach the other endpoint on its net."""
+
+
+def _distance(first, second):
+    return math.hypot(first[0] - second[0], first[1] - second[1])
+
+
+def _point_key(point, layer_id):
+    return (
+        int(layer_id),
+        int(round(point[0] * 10000)),
+        int(round(point[1] * 10000)),
+    )
+
+
+def _resolve_pad(snapshot, label):
+    matches = [
+        pad for pad in snapshot.get("endpoints", [])
+        if pad.get("label") == label
+    ]
+    if len(matches) != 1:
+        raise AuditInputError(
+            "Expected one endpoint named {!r}, found {}".format(
+                label, len(matches)
+            )
+        )
+    pad = matches[0]
+    if not pad.get("net"):
+        raise AuditInputError("Endpoint {!r} has no PCB net".format(label))
+    if "xMm" not in pad or "yMm" not in pad or "layerId" not in pad:
+        raise AuditInputError("Endpoint {!r} has incomplete geometry".format(label))
+    return pad
+
+
+def _add_edge(graph, start, end, edge):
+    graph.setdefault(start, []).append(dict(edge, target=end))
+    graph.setdefault(end, []).append(dict(edge, target=start))
+
+
+def _build_network(snapshot, net):
+    graph = {}
+    points = {}
+    track_edges = []
+    nodes_by_net = {}
+
+    for segment in snapshot.get("segments", []):
+        if segment.get("net") != net:
+            continue
+        if "aMm" not in segment or "bMm" not in segment:
+            raise AuditInputError(
+                "Segment {!r} is missing its endpoints".format(segment.get("id"))
+            )
+
+        start_point = segment["aMm"]
+        end_point = segment["bMm"]
+        layer_id = segment.get("layerId")
+        start = _point_key(start_point, layer_id)
+        end = _point_key(end_point, layer_id)
+        points[start] = start_point
+        points[end] = end_point
+        segment_length = _distance(start_point, end_point)
+        if segment_length <= 0:
+            continue
+
+        edge = {
+            "kind": "track",
+            "id": segment.get("id", ""),
+            "layerId": int(layer_id),
+            "lengthMm": segment_length,
+            "startPoint": start_point,
+            "endPoint": end_point,
+        }
+        _add_edge(graph, start, end, edge)
+        track_edges.append(edge)
+
+    via_index = 0
+    for via in snapshot.get("vias", []):
+        if via.get("net") != net:
+            continue
+        if via.get("viaType") not in (0, "NORMAL", "THROUGH", "THROUGH_HOLE"):
+            raise AuditInputError(
+                "Via {!r} uses a type that is not supported yet".format(
+                    via.get("id")
+                )
+            )
+        via_point = (via.get("xMm"), via.get("yMm"))
+        if None in via_point:
+            raise AuditInputError(
+                "Via {!r} is missing its coordinates".format(via.get("id"))
+            )
+
+        close_nodes = []
+        for node in points:
+            node_point = points[node]
+            if _distance(node_point, via_point) <= 0.005:
+                close_nodes.append(node)
+
+        via_identifier = via.get("id") or "via-{}".format(via_index)
+        via_node = ("via", via_identifier, via_index)
+        via_index += 1
+        for node in close_nodes:
+            _add_edge(graph, via_node, node, {
+                "kind": "via",
+                "id": via_identifier,
+                "layerId": None,
+                "lengthMm": 0.0,
+                "viaType": via.get("viaType"),
+            })
+
+    if not graph:
+        raise RouteNotFoundError("Net {!r} has no routed segments".format(net))
+    return graph, points, track_edges
+
+
+def _attach_pad(graph, points, pad, vias, maximum_distance_mm):
+    pad_point = (pad["xMm"], pad["yMm"])
+    candidates = []
+
+    for via in vias:
+        if via.get("net") != pad["net"]:
+            continue
+        via_point = (via.get("xMm"), via.get("yMm"))
+        if _distance(via_point, pad_point) > 0.005:
+            continue
+        for node, point in points.items():
+            if _distance(point, via_point) <= 0.005:
+                connector_id = via.get("id") if node[0] != int(pad["layerId"]) else None
+                candidates.append((node, point, _distance(point, pad_point),
+                                   connector_id))
+
+    if not candidates:
+        candidates = [
+            (key, point, _distance(point, pad_point), None)
+            for key, point in points.items()
+            if key[0] == int(pad["layerId"])
+        ]
+    if not candidates:
+        raise RouteNotFoundError(
+            "Net {!r} has no routed copper near endpoint layer {}".format(
+                pad["net"], pad["layerId"]
+            )
+        )
+
+    candidates.sort(
+        key=lambda item: (
+            item[2],
+            0 if item[0][0] == int(pad["layerId"]) else 1,
+        )
+    )
+    best = candidates[0]
+    if best[2] > maximum_distance_mm:
+        raise RouteNotFoundError(
+            "Nearest routed copper is {:.3f} mm from endpoint {}".format(
+                best[2], pad["label"]
+            )
+        )
+    if (
+        len(candidates) > 1
+        and abs(candidates[1][2] - best[2]) < 0.00001
+        and candidates[1][0][0] == best[0][0]
+    ):
+        raise AuditInputError(
+            "Endpoint {!r} is equally close to more than one routed vertex".format(
+                pad["label"]
+            )
+        )
+    return best[0], best[2], [best[3]] if best[3] else []
+
+
+def _shortest_path(graph, start, end, net):
+    distances = {start: 0.0}
+    previous = {}
+    queue = [(0.0, start)]
+
+    while queue:
+        distance_so_far, node = heapq.heappop(queue)
+        if distance_so_far > distances.get(node, math.inf) + 1e-12:
+            continue
+        if node == end:
+            break
+
+        for edge in graph.get(node, []):
+            target = edge["target"]
+            candidate = distance_so_far + edge["lengthMm"]
+            old_distance = distances.get(target, math.inf)
+            if candidate < old_distance - 1e-9:
+                distances[target] = candidate
+                previous[target] = (node, edge)
+                heapq.heappush(queue, (candidate, target))
+
+    if end not in distances:
+        raise RouteNotFoundError(
+            "No connected route exists on net {!r} between the selected pads".format(
+                net
+            )
+        )
+
+    route = []
+    node = end
+    while node != start:
+        step = previous.get(node)
+        if step is None:
+            raise AuditInputError("Unable to reconstruct the routed path")
+        previous_node, edge = step
+        route.append(dict(edge, source=previous_node, target=node))
+        node = previous_node
+    route.reverse()
+    return distances[end], route
+
+
+def _has_alternative_route(graph, start, end, path):
+    for removed_edge in path:
+        removed_signature = (removed_edge["kind"], removed_edge["id"])
+        visited = {start}
+        queue = [start]
+
+        while queue:
+            node = queue.pop()
+            if node == end:
+                return True
+            for edge in graph.get(node, []):
+                signature = (edge["kind"], edge["id"])
+                if signature == removed_signature:
+                    continue
+                if edge["target"] not in visited:
+                    visited.add(edge["target"])
+                    queue.append(edge["target"])
+    return False
+
+
+def _trace(snapshot, start_label, end_label, maximum_distance_mm):
+    start_pad = _resolve_pad(snapshot, start_label)
+    end_pad = _resolve_pad(snapshot, end_label)
+    if start_pad["net"] != end_pad["net"]:
+        raise AuditInputError(
+            "Endpoints {} and {} are on different nets".format(
+                start_label, end_label
+            )
+        )
+
+    graph, points, track_edges = _build_network(snapshot, start_pad["net"])
+    vias = snapshot.get("vias", [])
+    start, start_offset, start_vias = _attach_pad(
+        graph, points, start_pad, vias, maximum_distance_mm
+    )
+    end, end_offset, end_vias = _attach_pad(
+        graph, points, end_pad, vias, maximum_distance_mm
+    )
+    routed_length, path = _shortest_path(
+        graph, start, end, start_pad["net"]
+    )
+    alternative_route = _has_alternative_route(graph, start, end, path)
+
+    layer_names = {
+        int(layer["id"]): layer.get("name", str(layer["id"]))
+        for layer in snapshot.get("layers", [])
+    }
+    length_by_layer = {}
+    ordered_layers = [int(start_pad["layerId"])]
+    layer_ids = []
+    via_ids = list(start_vias) + list(end_vias)
+    traversed_tracks = []
+    for edge in path:
+        if edge["kind"] == "via":
+            via_ids.append(edge["id"])
+            continue
+        layer_id = edge["layerId"]
+        if layer_id not in layer_ids:
+            layer_ids.append(layer_id)
+        if ordered_layers[-1] != layer_id:
+            ordered_layers.append(layer_id)
+        length_by_layer[layer_id] = (
+            length_by_layer.get(layer_id, 0.0) + edge["lengthMm"]
+        )
+        traversed_tracks.append(edge)
+    if int(end_pad["layerId"]) not in ordered_layers:
+        ordered_layers.append(int(end_pad["layerId"]))
+
+    endpoint_offsets = start_offset + end_offset
+    total_length = routed_length + endpoint_offsets
+    start_layer = int(start_pad["layerId"])
+    end_layer = int(end_pad["layerId"])
+    if ordered_layers[-1] != end_layer:
+        ordered_layers.append(end_layer)
+    if start_layer not in layer_ids:
+        layer_ids.insert(0, start_layer)
+    if end_layer not in layer_ids:
+        layer_ids.append(end_layer)
+    length_by_layer[start_layer] = (
+        length_by_layer.get(start_layer, 0.0) + start_offset
+    )
+    length_by_layer[end_layer] = (
+        length_by_layer.get(end_layer, 0.0) + end_offset
+    )
+
+    return {
+        "net": start_pad["net"],
+        "start": start_label,
+        "end": end_label,
+        "startPointMm": [start_pad["xMm"], start_pad["yMm"]],
+        "endPointMm": [end_pad["xMm"], end_pad["yMm"]],
+        "startPadLeadInMm": start_offset,
+        "endPadLeadInMm": end_offset,
+        "lengthMm": total_length,
+        "layerLengthMm": [
+            {
+                "id": layer_id,
+                "name": layer_names.get(layer_id, str(layer_id)),
+                "lengthMm": length_by_layer.get(layer_id, 0.0),
+            }
+            for layer_id in layer_ids
+        ],
+        "layerSequence": [
+            layer_names.get(layer_id, str(layer_id))
+            for layer_id in ordered_layers
+        ],
+        "viaCount": len(set(via_ids)),
+        "alternativeRouteExists": alternative_route,
+        "trackEdges": traversed_tracks,
+        "networkEdges": track_edges,
+    }
+
+
+def _point_to_segment_distance(point, start, end):
+    dx = end[0] - start[0]
+    dy = end[1] - start[1]
+    squared_length = dx * dx + dy * dy
+    if squared_length == 0:
+        return _distance(point, start)
+    projection = (
+        (point[0] - start[0]) * dx + (point[1] - start[1]) * dy
+    ) / squared_length
+    projection = min(1.0, max(0.0, projection))
+    nearest = (start[0] + projection * dx, start[1] + projection * dy)
+    return _distance(point, nearest)
+
+
+def _separation_intervals(positive, negative, threshold_mm, sample_step_mm):
+    negative_by_layer = {}
+    for edge in negative["trackEdges"]:
+        negative_by_layer.setdefault(edge["layerId"], []).append(edge)
+
+    samples = []
+    for edge in positive["trackEdges"]:
+        candidates = negative_by_layer.get(edge["layerId"], [])
+        if not candidates:
+            continue
+        first = edge["startPoint"]
+        second = edge["endPoint"]
+        edge_length = _distance(first, second)
+        steps = max(1, int(math.ceil(edge_length / sample_step_mm)))
+        for index in range(steps + 1):
+            fraction = index / float(steps)
+            point = (
+                first[0] + (second[0] - first[0]) * fraction,
+                first[1] + (second[1] - first[1]) * fraction,
+            )
+            nearest_distance = min(
+                _point_to_segment_distance(
+                    point, item["startPoint"], item["endPoint"]
+                )
+                for item in candidates
+            )
+            samples.append({
+                "layerId": edge["layerId"],
+                "point": point,
+                "distanceMm": nearest_distance,
+            })
+
+    intervals = []
+    active = None
+    for sample in samples:
+        separated = sample["distanceMm"] > threshold_mm
+        if not separated:
+            if active is not None:
+                intervals.append(active)
+                active = None
+            continue
+
+        if active is None or active["layerId"] != sample["layerId"]:
+            if active is not None:
+                intervals.append(active)
+            active = {
+                "layerId": sample["layerId"],
+                "startMm": sample["point"],
+                "endMm": sample["point"],
+                "maximumDistanceMm": sample["distanceMm"],
+                "sampleCount": 1,
+            }
+        else:
+            active["endMm"] = sample["point"]
+            active["maximumDistanceMm"] = max(
+                active["maximumDistanceMm"], sample["distanceMm"]
+            )
+            active["sampleCount"] += 1
+
+    if active is not None:
+        intervals.append(active)
+    return intervals
+
+
+def audit_pair(snapshot, positive_start, positive_end, negative_start,
+               negative_end, threshold_mm, sample_step_mm=0.2,
+               maximum_pad_distance_mm=5.0):
+    if not math.isfinite(threshold_mm) or threshold_mm < 0:
+        raise AuditInputError("The separation threshold must be finite and non-negative")
+    if not math.isfinite(sample_step_mm) or sample_step_mm <= 0:
+        raise AuditInputError("The sampling step must be finite and positive")
+    if not math.isfinite(maximum_pad_distance_mm) or maximum_pad_distance_mm <= 0:
+        raise AuditInputError("The pad attachment limit must be finite and positive")
+
+    positive = _trace(
+        snapshot, positive_start, positive_end, maximum_pad_distance_mm
+    )
+    negative = _trace(
+        snapshot, negative_start, negative_end, maximum_pad_distance_mm
+    )
+    if positive["net"] == negative["net"]:
+        raise AuditInputError("Positive and negative endpoints use the same net")
+
+    intervals = _separation_intervals(
+        positive, negative, threshold_mm, sample_step_mm
+    )
+    layer_names = {
+        int(layer["id"]): layer.get("name", str(layer["id"]))
+        for layer in snapshot.get("layers", [])
+    }
+    for interval in intervals:
+        interval["layerName"] = layer_names.get(
+            interval["layerId"], str(interval["layerId"])
+        )
+    positive.pop("trackEdges")
+    negative.pop("trackEdges")
+    positive.pop("networkEdges")
+    negative.pop("networkEdges")
+    return {
+        "projectUuid": snapshot.get("projectUuid", ""),
+        "pcbUuid": snapshot.get("pcbUuid", ""),
+        "thresholdMm": threshold_mm,
+        "sampleStepMm": sample_step_mm,
+        "positive": positive,
+        "negative": negative,
+        "separationIntervals": intervals,
+        "notes": [
+            "Lengths are routed centerline distances in the board plane.",
+            "The geometry threshold is a review aid, not an impedance or eye-diagram result.",
+            "Pad-internal copper and via-barrel propagation delay are outside this measurement.",
+        ],
+    }

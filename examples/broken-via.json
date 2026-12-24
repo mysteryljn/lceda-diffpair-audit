@@ -1,0 +1,103 @@
+{
+  "endpoints": [
+    {
+      "label": "J1.1",
+      "layerId": 1,
+      "net": "USB_P",
+      "xMm": 0.0,
+      "yMm": 0.0
+    },
+    {
+      "label": "U1.1",
+      "layerId": 2,
+      "net": "USB_P",
+      "xMm": 4.0,
+      "yMm": 0.0
+    },
+    {
+      "label": "J1.2",
+      "layerId": 1,
+      "net": "USB_N",
+      "xMm": 0.0,
+      "yMm": 0.2
+    },
+    {
+      "label": "U1.2",
+      "layerId": 2,
+      "net": "USB_N",
+      "xMm": 4.0,
+      "yMm": 0.2
+    }
+  ],
+  "layers": [
+    {
+      "id": 1,
+      "name": "Top Layer",
+      "type": "SIGNAL"
+    },
+    {
+      "id": 2,
+      "name": "Bottom Layer",
+      "type": "SIGNAL"
+    }
+  ],
+  "pcbUuid": "fixture-board",
+  "projectUuid": "fixture-project",
+  "segments": [
+    {
+      "aMm": [
+        0.0,
+        0.0
+      ],
+      "bMm": [
+        2.0,
+        0.0
+      ],
+      "id": "P-top",
+      "layerId": 1,
+      "net": "USB_P"
+    },
+    {
+      "aMm": [
+        0.0,
+        0.2
+      ],
+      "bMm": [
+        2.0,
+        0.2
+      ],
+      "id": "N-top",
+      "layerId": 1,
+      "net": "USB_N"
+    },
+    {
+      "aMm": [
+        2.0,
+        0.2
+      ],
+      "bMm": [
+        4.0,
+        0.2
+      ],
+      "id": "N-bottom",
+      "layerId": 2,
+      "net": "USB_N"
+    }
+  ],
+  "vias": [
+    {
+      "id": "P-via",
+      "net": "USB_P",
+      "viaType": 0,
+      "xMm": 2.0,
+      "yMm": 0.0
+    },
+    {
+      "id": "N-via",
+      "net": "USB_N",
+      "viaType": 0,
+      "xMm": 2.0,
+      "yMm": 0.2
+    }
+  ]
+}

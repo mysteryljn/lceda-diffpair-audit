@@ -33,7 +33,9 @@
         <select id="layer" aria-label="图层"></select>
         <div class="legend"><span class="p">P 线</span><span class="n">N 线</span><span class="warn">超阈值</span></div>
       </div>
-      <canvas aria-label="按 PCB 毫米坐标等比例绘制的两条差分路径"></canvas>
+      <div class="viewport">
+        <canvas aria-label="按 PCB 毫米坐标等比例绘制的两条差分路径"></canvas>
+      </div>
       <div class="row status"><span id="position">移动指针查看坐标</span><span id="scale"></span></div>
     </div>
     <aside>
@@ -42,11 +44,15 @@
       <div id="messages" role="status"></div>
       <div class="row"><label for="limit">同层间距阈值</label><output for="limit"></output></div>
       <input type="range" min="0" max="2" step="0.01" value="0.4" id="limit">
-      <div class="row"><h2 id="count"></h2><small id="step"></small></div>
+      <div id="directions" role="group" aria-label="采样方向">
+        <button id="forward" aria-pressed="true">P → N</button>
+        <button id="reverse" aria-pressed="false">N → P</button>
+      </div>
+      <div class="row"><h2 id="count" aria-live="polite"></h2><button id="worst">定位最大间距</button></div>
       <div id="peaks"></div>
     </aside>
   </section>
-  <p class="hint">沿 P 线采样，计算到同层 N 线的最近中心线距离。点击区段可定位最大间距采样点。坐标单位为 mm，过孔传播延时和阻抗需另行验证。</p>
+  <p class="hint"><span id="step"></span> · 按箭头方向采样，测量到同层对侧走线的最近距离。点选区段后，大圈标出峰值，小圈标出对侧最近点。两向区段可能重叠。阻抗和传播延时需另行验证。</p>
   <footer><a href="https://github.com/mysteryljn/lceda-diffpair-audit#复核一次-usb-c-正反插布线">复现步骤</a>
     <a href="https://github.com/mysteryljn/lceda-diffpair-audit/issues">反馈测量差异 ↗</a>
     <span>#嘉立创EDA AI生态热身赛</span></footer>

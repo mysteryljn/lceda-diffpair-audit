@@ -12,7 +12,15 @@
 
 [观看 93 秒演示](https://mysteryljn.github.io/lceda-diffpair-audit/demo.html) · [交互复核 15 组端点](https://mysteryljn.github.io/lceda-diffpair-audit/) · [目标验收表](./docs/验收表.md) · [原始测量基线](./testdata/PCB1_差分逐层长度.csv)
 
-**浏览器体验**　打开交互页，先看 USB_DBG-B，再切换 USB_DBG-A。两种插向的 P/N 平面长度差分别为 0.04345 mm 和 0.00047 mm。选择 Inner2，点击任一区段定位峰值坐标。切回全部图层，将阈值由 0.40 mm 调至 2.00 mm，A 插向的 5 段提示会清空。下载仓库后也可双击 `docs/index.html` 离线操作，视频保存在 [docs/demo.mp4](./docs/demo.mp4)。
+**为什么要从两侧检查？** 沿 P 线采样时，N 线上的一段绕行可能始终离采样点较远，因而没有被选作最近点。[打开 USB_DBG-B 的 N:9 区段](https://mysteryljn.github.io/lceda-diffpair-audit/?pair=USB_DBG-B&peak=N:9)，看 Inner2 上的 N 线怎样绕到下方。虚线从峰值连到 P 线最近点，两点相距 2.3916 mm。
+
+1. 保持全部图层和 0.40 mm 阈值。P → N 有 7 段，N → P 有 10 段。两向区段可能重叠，应分方向查看。
+2. 将阈值调到 2.00 mm。P → N 清零，N → P 仍有 1 段。点击“定位最大间距”可再次找到同一处绕行。阈值变化后区段会重新编号。
+3. 切换到 USB_DBG-A，对比两种插向。B、A 的 P/N 平面长度差分别为 0.04345 mm 和 0.00047 mm。也可以下载仓库，双击 `docs/index.html` 离线操作，视频保存在 [docs/demo.mp4](./docs/demo.mp4)。
+
+![嘉立创 EDA 专业版 PCB1 的 Inner2 层实测画面，白色连线标出 N 线绕行处到 P 线的最近距离](./docs/kvm-inner2-n9.png)
+
+上图来自嘉立创 EDA 专业版 4.1.128 的在线 PCB1。大圈是 N 线采样峰值，小圈是 P 线上的最近点。用 0.20、0.10、0.05 和 0.025 mm 四种采样步长复核，均得到 2.3916 mm。这是中心线间距，阻抗和信号质量需另行验证。
 
 下载并解压仓库，在有 `README.md` 的目录打开 PowerShell。用 `py -3 --version` 确认 Python 版本为 3.6 或更高。离线复核只用 Python 标准库。macOS 和 Linux 可将下方各案例中的 `py -3` 换成 `python3`，逐条执行。
 
@@ -62,7 +70,7 @@ powershell -ExecutionPolicy Bypass -File scripts/run-demo.ps1
 
 ## 工程接入
 
-工具通过大陆版 lceda-pro CLI 连接正在运行的客户端。每次读取都核对在线状态、工程 UUID 和 PCB UUID。调用范围只包括查询图元，不写入或保存设计。
+工具通过大陆版 lceda-pro CLI 连接正在运行的客户端。每次读取都核对在线状态、工程 UUID 和 PCB UUID。默认只查询图元，指定 `--locate` 时还会请求编辑器在当前 PCB 画布上生成临时指示标记。两种模式都只读设计数据。
 
 代码已通过真实云端 KVM PCB 测试。验证目标为 Personal 工作区的 KVM_IPKVM_Pro 工程，工程 UUID 为 0aec7d5273384d20a14fbbb009d700ca，板 UUID 为 0cce753c1e5d3e52。
 
@@ -72,7 +80,7 @@ powershell -ExecutionPolicy Bypass -File scripts/run-demo.ps1
 
     py -3 -m unittest discover -s tests -v
 
-视频录制时的 9 项测试覆盖两层换层和过孔计数、等长及不同长度的旁路、断路检测、阈值变化和 KVM A/B 插向。当前共 15 项，新增过孔附近短折线、反向图元、焊盘缺口、多层金属化焊盘、缺少同层对侧走线和整组 CSV 回归。
+视频录制时的 9 项测试覆盖两层换层和过孔计数、等长及不同长度的旁路、断路检测、阈值变化和 KVM A/B 插向。当前共 21 项，还覆盖过孔附近短折线、反向图元、焊盘缺口、多层金属化焊盘、缺少同层对侧走线、整组 CSV 回归、单侧绕行、方向互换、阈值相等和定位请求。
 
 ## 核对 30 条路径
 
@@ -82,7 +90,9 @@ powershell -ExecutionPolicy Bypass -File scripts/run-demo.ps1
 
 ## 查看自己的路径
 
-在任意 `file` 或 `live` 命令末尾加 `--with-paths --output result`。打开 `docs/index.html`，点击“打开本地报告”，选择 `result.json`。页面直接读取本地文件。P、N 两条折线按工程坐标绘制，亮点表示 P 线上超过设定间距的采样点，切换图层后其余层变暗。图中以圆圈标记相邻走线换层处，过孔总数包含焊盘中心的换层过孔。缺少同层对侧走线时单独提示。
+在任意 `file` 或 `live` 命令末尾加 `--with-paths --output result`。打开 `docs/index.html`，点击“打开本地报告”，选择 `result.json`。文件在浏览器本地解析。橙点标出当前采样方向上超阈值的位置。切换图层时，其余层变暗，区段保留全部图层下的编号。“定位最大间距”选择当前方向和可见图层内的最大值。图中以圆圈标记相邻走线换层处，过孔总数包含焊盘中心的换层过孔。缺少同层对侧走线时单独提示。
+
+JSON 的 `separationIntervals` 和 `samples` 对应 P → N，`reverseSeparationIntervals` 和 `reverseSamples` 对应 N → P。每个区段的 `peakMm` 和 `nearestMm` 分别给出峰值和对侧最近点坐标。旧版带路径报告可以直接查看 P → N，重新运行原命令可生成双向数据。
 
 用上方阈值案例生成 `result.json` 后，交互页默认显示两个区段。将滑块调至 0.65 mm，区段数应降为零。
 
@@ -111,11 +121,21 @@ B 插向快照使用 J6.B6、J6.B7，终点仍为 U5.5、U5.6。
 
 输出路径会生成 JSON 与 Markdown 报告。保存的快照可用于之后复跑，并可用于查看本次选定网络的原始几何输入。
 
+### 从报告定位到 PCB 画布
+
+在上述 `live` 命令末尾加 `--locate`，工具会从两个方向、全部图层中选择最大的超阈值间距。加 `--locate P:1` 或 `--locate N:9` 可指定区段。每次执行都会重新读取 PCB，复查时请使用与报告相同的焊盘、阈值和采样步长。
+
+```powershell
+py -3 -m lceda_diffpair_audit live --session SESSION_ID --project-uuid 0aec7d5273384d20a14fbbb009d700ca --pcb-uuid 0cce753c1e5d3e52 --positive-start J6.B6 --positive-end U5.5 --negative-start J6.B7 --negative-end U5.6 --threshold-mm 0.4 --sample-step-mm 0.2 --locate N:9
+```
+
+在 KVM 的 B 插向，预期终端返回 `EDA marker N:9 on Inner2 at (11.8564, 59.0634) mm, gap 2.3916 mm`。工具核验活动标签页和两端的同层走线，选中测量层，将画布居中缩放，用大圈、小圈及连线标出这对坐标。请在可见的 PCB 标签页查看临时标记。区段编号无效或编辑器拒绝标记时，命令返回退出码 2。
+
 ## 几何范围
 
 当前实现处理端点相连的直线走线、普通贯通孔、单层焊盘和具有唯一中心接点的金属化通孔焊盘。按同网顶点建图，坐标键分辨率 0.0001 mm。过孔在每层选取 0.005 mm 范围内最近的接点。默认焊盘连接容差从 5 mm 收紧至 0.005 mm，旧数据若有较大的焊盘内引线偏移，可在核对后用 `--maximum-pad-distance-mm` 显式设置。连接偏移纳入平面长度。走线中途交叉、覆铜连通和焊盘轮廓接触需回到 EDA 核对。
 
-弧形走线、盲孔、微孔及无法唯一判定的多层焊盘会给出诊断。筛查沿 P 线按指定最大步长采样，计算到同层 N 线的最近中心线距离，连续超阈值的点按图层归组，短于采样步长的峰值可能漏检。阻抗、传播延迟、封装内部电气路径、回流和眼图需要独立评估。
+弧形走线、盲孔、微孔及无法唯一判定的多层焊盘会给出诊断。工具分别沿 P、N 线按指定最大步长采样，计算采样点到对侧同层走线中心线的最近距离。在同一层上，将连续严格大于阈值的点归为一段。短于采样步长的峰值可能漏检。阻抗、传播延迟、封装内部电气路径、回流和眼图需要独立评估。
 
 ## 作品材料
 

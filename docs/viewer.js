@@ -11,6 +11,8 @@ let report;
 let routes;
 let names;
 let activePeak;
+let direction = "P";
+let samples;
 let localReport;
 let transform;
 
@@ -59,19 +61,22 @@ function loadReport() {
   for (const [id, name] of names) {
     if (routes.some(route => route.tracks.some(track => track[0] === id))) layer.add(new Option(name, id));
   }
-  limit.max = Math.max(2, Math.ceil(report.thresholdMm));
+  const largest = [report.samples, report.reverseSamples || []].reduce(
+    (maximum, points) => points.reduce((value, point) => Math.max(value, point[3] || 0), maximum),
+    Math.max(2, report.thresholdMm)
+  );
+  limit.max = Math.ceil(largest);
+  limit.step = Number.isInteger(report.thresholdMm * 100) ? "0.01" : "any";
   limit.value = report.thresholdMm;
+  direction = "P";
   refresh();
 }
 
-function refresh() {
-  activePeak = null;
-  const threshold = Number(limit.value);
-  document.querySelector("output").textContent = threshold.toFixed(2) + " mm";
+function sections(points, threshold) {
   const peaks = [];
   let peak = null;
-  for (const point of report.samples) {
-    if (!selected(point[0]) || point[3] === null || point[3] <= threshold) {
+  for (const point of points) {
+    if (point[3] === null || point[3] <= threshold) {
       peak = null;
       continue;
     }
@@ -83,32 +88,85 @@ function refresh() {
       peaks[peaks.length - 1] = point;
     }
   }
+  return peaks.map((point, index) => ({ point, index: index + 1 }))
+    .filter(item => selected(item.point[0]));
+}
+
+function nearestPoint([layerId, x, y], tracks) {
+  let best;
+  let gap = Infinity;
+  for (const [id, x1, y1, x2, y2] of tracks) {
+    if (id !== layerId) continue;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const fraction = ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1);
+    const t = Math.max(0, Math.min(1, fraction));
+    const point = [x1 + t * dx, y1 + t * dy];
+    const distance = Math.hypot(point[0] - x, point[1] - y);
+    if (distance < gap) {
+      gap = distance;
+      best = point;
+    }
+  }
+  return best;
+}
+
+function refresh() {
+  activePeak = null;
+  const threshold = Number(limit.value);
+  const precision = Math.max(2, (limit.value.split(".")[1] || "").length);
+  document.querySelector("output").textContent = threshold.toFixed(precision) + " mm";
+  const forward = sections(report.samples, threshold);
+  const reverse = report.reverseSamples ? sections(report.reverseSamples, threshold) : [];
+  const reversed = direction === "N";
+  const peaks = reversed ? reverse : forward;
+  samples = reversed ? report.reverseSamples : report.samples;
+  byId("forward").textContent = "P → N · " + forward.length;
+  byId("reverse").textContent = report.reverseSamples ? "N → P · " + reverse.length : "N → P · 旧版缺少数据";
+  byId("forward").setAttribute("aria-pressed", String(!reversed));
+  byId("reverse").setAttribute("aria-pressed", String(reversed));
+  byId("reverse").disabled = !report.reverseSamples;
   const list = byId("peaks");
   list.replaceChildren();
   byId("count").textContent = "超阈值区段 · " + peaks.length;
-  for (const point of peaks) {
+  byId("worst").disabled = peaks.length === 0;
+  let largest;
+  for (const { point, index } of peaks) {
     const button = element("button", "");
-    button.append(element("span", names.get(point[0])),
+    const label = direction + ":" + index;
+    button.dataset.interval = label;
+    button.append(element("span", label, "ref"), element("span", names.get(point[0])),
       element("span", point[1].toFixed(2) + ", " + point[2].toFixed(2)),
       element("b", point[3].toFixed(3) + " mm"));
     button.onclick = () => {
       list.querySelector(".active")?.classList.remove("active");
-      activePeak = point;
+      activePeak = { point, label, nearest: nearestPoint(point, routes[reversed ? 0 : 1].tracks) };
       button.classList.add("active");
       draw();
     };
     list.append(button);
+    if (!largest || point[3] > largest.distance) largest = { button, distance: point[3] };
   }
+  byId("worst").onclick = () => focusInterval(largest?.button);
   if (!peaks.length) {
-    const comparable = report.samples.some(sample => selected(sample[0]) && sample[3] !== null);
+    const comparable = samples.some(sample => selected(sample[0]) && sample[3] !== null);
     list.append(element("p", comparable ? "可比较的采样点都在阈值内。" : "本层缺少可比较的同层路径。"));
   }
+  list.scrollTop = 0;
   draw();
+}
+
+function focusInterval(button) {
+  if (!button) return;
+  button.click();
+  const list = byId("peaks");
+  list.scrollTop = button.offsetTop - (list.clientHeight - button.offsetHeight) / 2;
 }
 
 function draw() {
   const width = plot.clientWidth;
   const height = plot.clientHeight;
+  if (width <= 80 || height <= 90) return;
   const ratio = window.devicePixelRatio || 1;
   plot.width = width * ratio;
   plot.height = height * ratio;
@@ -186,30 +244,53 @@ function draw() {
       context.fillText(label, X(x) + offset, labelY);
     }
   });
-  for (const [id, x, y, distance] of report.samples) {
+  for (const [id, x, y, distance] of samples) {
     if (selected(id) && distance !== null && distance > Number(limit.value)) dot(x, y, 2.5, "#ffae60");
   }
   if (activePeak) {
-    const [id, x, y] = activePeak;
-    dot(x, y, 12, "#ffae6030", "#ffae60");
-    byId("position").textContent = names.get(id) + " · " + x.toFixed(3) + ", " + y.toFixed(3) + " mm";
+    const { point, label, nearest } = activePeak;
+    const [id, x, y, gap] = point;
+    if (nearest) {
+      context.save();
+      context.strokeStyle = "#ffdc9b";
+      context.lineWidth = 2.5;
+      context.setLineDash([6, 4]);
+      context.beginPath();
+      context.moveTo(X(x), Y(y));
+      context.lineTo(X(nearest[0]), Y(nearest[1]));
+      context.stroke();
+      context.restore();
+      dot(...nearest, 5, "#0d1d29", "#ffdc9b");
+    }
+    dot(x, y, 11, "#ffae6030", "#ffae60");
+    byId("position").textContent = label + " · " + names.get(id) + " · " +
+      x.toFixed(3) + ", " + y.toFixed(3) + " mm · 间距 " + gap.toFixed(4) + " mm";
   } else {
     byId("position").textContent = "移动指针查看坐标";
   }
 }
 
 plot.onpointermove = event => {
+  if (activePeak || !transform) return;
   const { zoom, ox, oy } = transform;
   byId("position").textContent = "X " + ((event.offsetX - ox) / zoom).toFixed(3) + "   Y " + ((oy - event.offsetY) / zoom).toFixed(3) + " mm";
+};
+plot.onclick = () => {
+  activePeak = null;
+  byId("peaks").querySelector(".active")?.classList.remove("active");
+  draw();
 };
 
 function validate(data) {
   const isPoint = point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite);
   const isTextList = value => Array.isArray(value) && value.every(text => typeof text === "string");
+  function validSamples(points) {
+    return Array.isArray(points) && points.every(s => Array.isArray(s) && s.length === 4 &&
+      s.slice(0, 3).every(Number.isFinite) && (s[3] === null || (Number.isFinite(s[3]) && s[3] >= 0)));
+  }
   if (!Number.isFinite(data.lengthDeltaMm) || !Number.isFinite(data.thresholdMm) || data.thresholdMm < 0 ||
-      !Number.isFinite(data.sampleStepMm) || !Array.isArray(data.samples) ||
-      !data.samples.every(s => Array.isArray(s) && s.length === 4 && s.slice(0, 3).every(Number.isFinite) &&
-        (s[3] === null || Number.isFinite(s[3])))) return false;
+      !Number.isFinite(data.sampleStepMm) || data.sampleStepMm <= 0 || !validSamples(data.samples) ||
+      (data.reverseSamples !== undefined && !validSamples(data.reverseSamples))) return false;
   return [data.positive, data.negative].every(r =>
     r && isTextList([r.net, r.start, r.end]) && Number.isFinite(r.viaCount) &&
     Number.isFinite(r.lengthMm) && isPoint(r.startPointMm) && isPoint(r.endPointMm) &&
@@ -242,7 +323,24 @@ byId("file").onchange = async event => {
   }
 };
 pair.onchange = loadReport;
+byId("forward").onclick = () => {
+  direction = "P";
+  refresh();
+};
+byId("reverse").onclick = () => {
+  direction = "N";
+  refresh();
+};
 layer.onchange = refresh;
 limit.oninput = refresh;
+// Links refer to built-in snapshots at their original thresholds.
+const params = new URLSearchParams(location.search);
+const example = params.get("pair");
+if (Object.keys(kvm).includes(example)) pair.value = example;
 loadReport();
+const interval = params.get("peak");
+if (example === pair.value && /^[PN]:[1-9]\d*$/.test(interval)) {
+  if (interval.startsWith("N:")) byId("reverse").click();
+  focusInterval(document.querySelector('[data-interval="' + interval + '"]'));
+}
 new ResizeObserver(draw).observe(plot);

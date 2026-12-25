@@ -95,6 +95,228 @@
     "viaCount": 5
   },
   "projectUuid": "0aec7d5273384d20a14fbbb009d700ca",
+  "reverseSeparationIntervals": [
+    {
+      "endMm": [
+        10.949546299999998,
+        65.0095474
+      ],
+      "layerId": 16,
+      "layerName": "Inner2",
+      "maximumDistanceMm": 0.5033608189571459,
+      "nearestMm": [
+        10.56894,
+        65.18402
+      ],
+      "peakMm": [
+        11.069319999999998,
+        65.1293211
+      ],
+      "sampleCount": 3,
+      "startMm": [
+        11.069319999999998,
+        65.18402
+      ]
+    },
+    {
+      "endMm": [
+        10.45500068,
+        64.77
+      ],
+      "layerId": 16,
+      "layerName": "Inner2",
+      "maximumDistanceMm": 0.4373901846969325,
+      "nearestMm": [
+        10.56894,
+        65.18402
+      ],
+      "peakMm": [
+        10.7099989,
+        64.77
+      ],
+      "sampleCount": 3,
+      "startMm": [
+        10.7099989,
+        64.77
+      ]
+    },
+    {
+      "endMm": [
+        10.0711,
+        65.15390067999999
+      ],
+      "layerId": 16,
+      "layerName": "Inner2",
+      "maximumDistanceMm": 0.4187485271494345,
+      "nearestMm": [
+        9.774999072122812,
+        65.44999959843788
+      ],
+      "peakMm": [
+        10.0711,
+        65.15390067999999
+      ],
+      "sampleCount": 2,
+      "startMm": [
+        10.199066893333333,
+        65.02593378666666
+      ]
+    },
+    {
+      "endMm": [
+        10.199066893333333,
+        65.36406705333333
+      ],
+      "layerId": 17,
+      "layerName": "Inner3",
+      "maximumDistanceMm": 0.5005566987521238,
+      "nearestMm": [
+        10.56894,
+        65.18402
+      ],
+      "peakMm": [
+        10.0711,
+        65.23610015999999
+      ],
+      "sampleCount": 3,
+      "startMm": [
+        10.0711,
+        65.18402
+      ]
+    },
+    {
+      "endMm": [
+        10.96499966,
+        65.36500008000002
+      ],
+      "layerId": 17,
+      "layerName": "Inner3",
+      "maximumDistanceMm": 0.45823237130990946,
+      "nearestMm": [
+        10.56894,
+        65.18402
+      ],
+      "peakMm": [
+        10.7099989,
+        65.62000083999999
+      ],
+      "sampleCount": 5,
+      "startMm": [
+        10.45500068,
+        65.62000083999999
+      ]
+    },
+    {
+      "endMm": [
+        10.65022,
+        63.24854
+      ],
+      "layerId": 17,
+      "layerName": "Inner3",
+      "maximumDistanceMm": 0.4913030209913894,
+      "nearestMm": [
+        10.512000819999999,
+        63.71999956
+      ],
+      "peakMm": [
+        10.65022,
+        63.24854
+      ],
+      "sampleCount": 5,
+      "startMm": [
+        10.96499966,
+        63.57999984
+      ]
+    },
+    {
+      "endMm": [
+        10.65022,
+        60.949839999999995
+      ],
+      "layerId": 1,
+      "layerName": "Top Layer",
+      "maximumDistanceMm": 1.8999199999999998,
+      "nearestMm": [
+        8.7503,
+        63.24854
+      ],
+      "peakMm": [
+        10.65022,
+        63.24854
+      ],
+      "sampleCount": 13,
+      "startMm": [
+        10.65022,
+        63.24854
+      ]
+    },
+    {
+      "endMm": [
+        10.72261,
+        61.042610960000005
+      ],
+      "layerId": 16,
+      "layerName": "Inner2",
+      "maximumDistanceMm": 0.5051602799999984,
+      "nearestMm": [
+        10.65022,
+        61.45500027999999
+      ],
+      "peakMm": [
+        10.65022,
+        60.949839999999995
+      ],
+      "sampleCount": 3,
+      "startMm": [
+        10.65022,
+        60.949839999999995
+      ]
+    },
+    {
+      "endMm": [
+        12.836437793333333,
+        61.01500031333333
+      ],
+      "layerId": 16,
+      "layerName": "Inner2",
+      "maximumDistanceMm": 2.3916055799999967,
+      "nearestMm": [
+        11.85643806,
+        61.45500027999999
+      ],
+      "peakMm": [
+        11.85643806,
+        59.063394699999996
+      ],
+      "sampleCount": 30,
+      "startMm": [
+        11.35643652,
+        61.01500031333333
+      ]
+    },
+    {
+      "endMm": [
+        16.19504,
+        62.872620000000005
+      ],
+      "layerId": 16,
+      "layerName": "Inner2",
+      "maximumDistanceMm": 0.45237907999999294,
+      "nearestMm": [
+        16.19504,
+        63.32499908
+      ],
+      "peakMm": [
+        16.19504,
+        62.872620000000005
+      ],
+      "sampleCount": 1,
+      "startMm": [
+        16.19504,
+        62.872620000000005
+      ]
+    }
+  ],
   "sampleStepMm": 0.2,
   "separationIntervals": [
     {
@@ -105,6 +327,10 @@
       "layerId": 16,
       "layerName": "Inner2",
       "maximumDistanceMm": 0.504169543186355,
+      "nearestMm": [
+        10.0711,
+        65.18402
+      ],
       "peakMm": [
         9.57072,
         65.24571913999999
@@ -123,6 +349,10 @@
       "layerId": 16,
       "layerName": "Inner2",
       "maximumDistanceMm": 0.45463664857015096,
+      "nearestMm": [
+        10.0711,
+        65.18402
+      ],
       "peakMm": [
         10.19999992,
         65.62000083999999
@@ -141,6 +371,10 @@
       "layerId": 17,
       "layerName": "Inner3",
       "maximumDistanceMm": 1.8999199999999998,
+      "nearestMm": [
+        10.65022,
+        63.24854
+      ],
       "peakMm": [
         8.7503,
         63.24854
@@ -159,6 +393,10 @@
       "layerId": 1,
       "layerName": "Top Layer",
       "maximumDistanceMm": 1.8999199999999998,
+      "nearestMm": [
+        10.65022,
+        63.24854
+      ],
       "peakMm": [
         8.7503,
         63.24854
@@ -177,6 +415,10 @@
       "layerId": 16,
       "layerName": "Inner2",
       "maximumDistanceMm": 1.8999199999999998,
+      "nearestMm": [
+        10.65022,
+        60.949839999999995
+      ],
       "peakMm": [
         8.7503,
         60.949839999999995
@@ -195,6 +437,10 @@
       "layerId": 16,
       "layerName": "Inner2",
       "maximumDistanceMm": 0.7684371807561822,
+      "nearestMm": [
+        12.733070618571434,
+        60.91163313857143
+      ],
       "peakMm": [
         12.189703477142857,
         61.45500027999999
@@ -213,6 +459,10 @@
       "layerId": 16,
       "layerName": "Inner2",
       "maximumDistanceMm": 1.2699999999999996,
+      "nearestMm": [
+        16.19504,
+        62.872620000000005
+      ],
       "peakMm": [
         17.46504,
         62.872620000000005

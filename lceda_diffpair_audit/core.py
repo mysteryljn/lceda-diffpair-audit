@@ -354,35 +354,33 @@ def _trace(snapshot, start_label, end_label, maximum_distance_mm):
     }
 
 
-def _point_to_segment_distance(point, start, end):
+def _closest_point(point, start, end):
     dx = end[0] - start[0]
     dy = end[1] - start[1]
     squared_length = dx * dx + dy * dy
     if squared_length == 0:
-        return _distance(point, start)
+        return _distance(point, start), tuple(start)
     projection = (
         (point[0] - start[0]) * dx + (point[1] - start[1]) * dy
     ) / squared_length
     projection = min(1.0, max(0.0, projection))
     nearest = (start[0] + projection * dx, start[1] + projection * dy)
-    return _distance(point, nearest)
+    return _distance(point, nearest), nearest
 
 
-def _distance_samples(positive, negative, sample_step_mm):
-    negative_by_layer = {}
-    for edge in negative["trackEdges"]:
-        negative_by_layer.setdefault(edge["layerId"], []).append(edge)
+def _distance_samples(source, opposite, sample_step_mm):
+    by_layer = {}
+    for edge in opposite["trackEdges"]:
+        by_layer.setdefault(edge["layerId"], []).append(edge)
 
     samples = []
-    previous_layer = None
-    for edge in positive["trackEdges"]:
-        candidates = negative_by_layer.get(edge["layerId"], [])
-        first = edge["startPoint"]
-        second = edge["endPoint"]
-        edge_length = _distance(first, second)
-        steps = max(1, int(math.ceil(edge_length / sample_step_mm)))
+    for edge in source["trackEdges"]:
+        layer_id = edge["layerId"]
+        candidates = by_layer.get(layer_id, [])
+        first, second = edge["startPoint"], edge["endPoint"]
+        steps = max(1, int(math.ceil(_distance(first, second) / sample_step_mm)))
         for index in range(steps + 1):
-            if (index == 0 and previous_layer == edge["layerId"]
+            if (index == 0 and samples and samples[-1]["layerId"] == layer_id
                     and _distance(samples[-1]["point"], first) < 1e-9):
                 continue
             fraction = index / float(steps)
@@ -390,18 +388,16 @@ def _distance_samples(positive, negative, sample_step_mm):
                 first[0] + (second[0] - first[0]) * fraction,
                 first[1] + (second[1] - first[1]) * fraction,
             )
-            nearest_distance = min((
-                _point_to_segment_distance(
-                    point, item["startPoint"], item["endPoint"]
-                )
+            nearest = min((
+                _closest_point(point, item["startPoint"], item["endPoint"])
                 for item in candidates
-            ), default=None)
+            ), key=lambda match: match[0], default=(None, None))
             samples.append({
-                "layerId": edge["layerId"],
+                "layerId": layer_id,
                 "point": point,
-                "distanceMm": nearest_distance,
+                "distanceMm": nearest[0],
+                "nearestMm": nearest[1],
             })
-        previous_layer = edge["layerId"]
     return samples
 
 
@@ -425,6 +421,7 @@ def _separation_intervals(samples, threshold_mm):
                 "endMm": sample["point"],
                 "maximumDistanceMm": sample["distanceMm"],
                 "peakMm": sample["point"],
+                "nearestMm": sample["nearestMm"],
                 "sampleCount": 1,
             }
         else:
@@ -432,6 +429,7 @@ def _separation_intervals(samples, threshold_mm):
             if sample["distanceMm"] > active["maximumDistanceMm"]:
                 active["maximumDistanceMm"] = sample["distanceMm"]
                 active["peakMm"] = sample["point"]
+                active["nearestMm"] = sample["nearestMm"]
             active["sampleCount"] += 1
 
     if active is not None:
@@ -460,11 +458,13 @@ def audit_pair(snapshot, positive_start, positive_end, negative_start,
 
     samples = _distance_samples(positive, negative, sample_step_mm)
     intervals = _separation_intervals(samples, threshold_mm)
+    reverse_samples = _distance_samples(negative, positive, sample_step_mm)
+    reverse_intervals = _separation_intervals(reverse_samples, threshold_mm)
     layer_names = {
         int(layer["id"]): layer.get("name", str(layer["id"]))
         for layer in snapshot.get("layers", [])
     }
-    for interval in intervals:
+    for interval in itertools.chain(intervals, reverse_intervals):
         interval["layerName"] = layer_names.get(
             interval["layerId"], str(interval["layerId"])
         )
@@ -490,6 +490,7 @@ def audit_pair(snapshot, positive_start, positive_end, negative_start,
         "positive": positive,
         "negative": negative,
         "separationIntervals": intervals,
+        "reverseSeparationIntervals": reverse_intervals,
         "notes": [
             "Lengths are routed centerline distances in the board plane.",
             "The geometry threshold is a review aid, not an impedance or eye-diagram result.",
@@ -497,8 +498,9 @@ def audit_pair(snapshot, positive_start, positive_end, negative_start,
         ],
     }
     if include_paths:
-        report["samples"] = [
-            [sample["layerId"], *sample["point"], sample["distanceMm"]]
-            for sample in samples
-        ]
+        for key, points in (("samples", samples), ("reverseSamples", reverse_samples)):
+            report[key] = [
+                [sample["layerId"], *sample["point"], sample["distanceMm"]]
+                for sample in points
+            ]
     return report

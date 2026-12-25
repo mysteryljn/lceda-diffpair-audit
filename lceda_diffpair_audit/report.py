@@ -16,6 +16,12 @@ def _route_lines(route):
     return "\n".join(rows)
 
 
+def _point(coords):
+    if coords is None:
+        return "—"
+    return "({:.3f}, {:.3f})".format(*coords)
+
+
 def render_markdown(report):
     positive = report["positive"]
     negative = report["negative"]
@@ -54,32 +60,30 @@ def render_markdown(report):
         "",
         "## 局部几何筛查",
         "",
-        "沿 P 线采样，计算距同层 N 线的最近距离。阈值为 {:.3f} mm。采样步长为 {:.3f} mm。".format(
+        "按采样方向计算到对侧同层中心线的最近距离。阈值为 {:.3f} mm，最大采样步长为 {:.3f} mm。".format(
             report["thresholdMm"], report["sampleStepMm"]
         ),
     ])
 
-    if report["separationIntervals"]:
+    directions = (("P → N", "separationIntervals"), ("N → P", "reverseSeparationIntervals"))
+    for direction, key in directions:
+        if key not in report:
+            continue
+        lines.extend(["", "### " + direction, ""])
+        if not report[key]:
+            lines.append("可比较区段中未检测到超阈值的采样点。")
+            continue
         lines.extend([
-            "",
-            "| 图层 | P 腿起点 (mm) | P 腿终点 (mm) | 最大间距 (mm) | 采样点 |",
-            "|---|---|---|---:|---:|",
+            "| 编号 | 图层 | 起点 (mm) | 终点 (mm) | 峰值坐标 → 对侧最近点 (mm) | 最大间距 (mm) | 采样点 |",
+            "|---|---|---|---|---|---:|---:|",
         ])
-        for interval in report["separationIntervals"]:
-            lines.append(
-                "| {} | ({:.3f}, {:.3f}) | ({:.3f}, {:.3f}) | {:.3f} | {} |".format(
-                    _escape(interval["layerName"]),
-                    interval["startMm"][0],
-                    interval["startMm"][1],
-                    interval["endMm"][0],
-                    interval["endMm"][1],
-                    interval["maximumDistanceMm"],
-                    interval["sampleCount"],
-                )
-            )
-    else:
-        lines.append("")
-        lines.append("可比较区段中未检测到超阈值的采样点。")
+        for index, interval in enumerate(report[key], 1):
+            lines.append("| {}:{} | {} | {} | {} | {} → {} | {:.3f} | {} |".format(
+                direction[0], index, _escape(interval["layerName"]),
+                _point(interval["startMm"]), _point(interval["endMm"]),
+                _point(interval.get("peakMm")), _point(interval.get("nearestMm")),
+                interval["maximumDistanceMm"], interval["sampleCount"],
+            ))
 
     for role, route in (("P", positive), ("N", negative)):
         if route["unpairedLayers"]:

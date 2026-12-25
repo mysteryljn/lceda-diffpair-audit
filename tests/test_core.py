@@ -222,6 +222,35 @@ class DifferentialAuditTests(unittest.TestCase):
         self.assertEqual(report["positive"]["unpairedLayers"], ["Top Layer"])
         self.assertEqual(report["negative"]["unpairedLayers"], ["3"])
 
+    def test_negative_detour_is_visible_only_in_reverse(self):
+        snapshot = make_snapshot()
+        vertices = [[0, 0.2], [0.9, 0.2], [1, 1], [1.1, 0.2], [2, 0.2]]
+        snapshot["segments"][2:3] = [
+            dict(snapshot["segments"][2], id="N-{}".format(i), aMm=a, bMm=b)
+            for i, (a, b) in enumerate(zip(vertices, vertices[1:]))
+        ]
+        report = self.audit(snapshot, 0.25)
+        self.assertEqual(report["separationIntervals"], [])
+        reverse, = report["reverseSeparationIntervals"]
+        self.assertEqual(reverse["peakMm"], (1, 1))
+        self.assertEqual(reverse["nearestMm"], (1, 0))
+        self.assertAlmostEqual(reverse["maximumDistanceMm"], 1.0)
+
+    def test_swapping_legs_swaps_intervals_and_samples(self):
+        snapshot = make_snapshot()
+        labels = ["J1.1", "U1.1", "J1.2", "U1.2"]
+        swapped = labels[2:] + labels[:2]
+        a = audit_pair(snapshot, *labels, threshold_mm=0.15, include_paths=True)
+        b = audit_pair(snapshot, *swapped, threshold_mm=0.15, include_paths=True)
+        self.assertEqual(a["samples"], b["reverseSamples"])
+        self.assertEqual(a["reverseSeparationIntervals"], b["separationIntervals"])
+        self.assertTrue(all(len(row) == 4 for row in a["samples"]))
+
+    def test_equal_threshold_excludes_both_directions(self):
+        report = self.audit(make_snapshot(), 0.2)
+        self.assertEqual(report["separationIntervals"], [])
+        self.assertEqual(report["reverseSeparationIntervals"], [])
+
     def test_same_net_cannot_be_a_differential_pair(self):
         with self.assertRaises(AuditInputError):
             audit_pair(

@@ -6,9 +6,26 @@
 
 这个项目面向工具生态赛道，提供一个只读命令行工具。它从指定的嘉立创 EDA 专业版会话读取 PCB，追踪明确指定的差分焊盘端点，报告逐层平面中心线长度、过孔数、铜层顺序，以及超过用户指定距离阈值的几何区段。
 
-## 安装
+## 复核一次 USB-C 正反插布线
 
-需要 Python 3.6 或更新版本，不依赖第三方 Python 包。Windows 安装 Python 后，在 PowerShell 用 `py -3 --version` 检查版本；macOS 或 Linux 用 `python3 --version`。在仓库根目录运行以下命令即可直接使用源码。
+评审或试用时，可以先用仓库内的六层 KVM 快照完成复核。快照里的两种插向共用 DBG_DP、DBG_DM 两个网名，起点分别是 J6.A6/A7 和 J6.B6/B7，终点都在 U5.5/6。
+
+[观看 93 秒演示](./docs/demo.mp4) · [目标验收表](./docs/验收表.md) · [原始测量基线](./testdata/PCB1_差分逐层长度.csv)
+
+下载并解压仓库，在有 `README.md` 的目录打开 PowerShell。用 `py -3 --version` 确认 Python 版本为 3.6 或更高。离线复核只用 Python 标准库。macOS 和 Linux 可将下方各案例中的 `py -3` 换成 `python3`，逐条执行。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-demo.ps1
+py -3 -m unittest discover -s tests -v
+```
+
+1. **找出多走的那一层。** 比较末尾两个 KVM 报告，按图层名对齐。B 插向的 P、N 在 Inner2 分别多走约 1.435 mm、1.391 mm，顶层和 Inner3 各自的长度与 A 插向相同，每腿多经过一个贯通孔。按焊盘核对结果见下方表格。
+2. **改变筛查条件。** 将下方 `threshold-gap.json` 命令的 `--threshold-mm` 从 `0.25` 改成 `0.65` 再运行一次。样例中心线相距 0.60 mm，原先各有一段的顶层和底层都会清空提示。
+3. **检查断路。** 单独运行下方 `broken-via.json` 命令，再用 `$LASTEXITCODE` 查看退出码。预期为 2，错误信息指出 USB_P 和目标层 2。完整脚本核对这个预期错误后继续执行，最后显示 `All demonstration cases completed.`。
+
+视频按实测 CLI 命令、输出和快照坐标制作。00:08 展示在线读取，00:20 对比两种插向，00:38 查看分层长度，00:48 调整阈值，01:05 查看断路，01:14 核对自动测试。视频中的会话 ID 为占位符。在线操作时请使用当前客户端返回的值。
+
+如遇结果差异，可在 [GitHub Issues](https://github.com/mysteryljn/lceda-diffpair-audit/issues) 附上系统、Python 版本、命令、预期与实际结果。在线复核请补充 EDA 版本，涉及私有工程时可提供脱敏后的最小样例。
 
 ## 三个可运行案例
 
@@ -73,7 +90,7 @@ B 插向快照使用 J6.B6、J6.B7，终点仍为 U5.5、U5.6。
 
 ## 在当前 EDA 会话中运行
 
-在终端里用 lceda-pro session list 获取当前客户端会话 ID，指定工程、板和四个端点。工具在 EDA 内再次检查在线状态与 UUID。
+在嘉立创 EDA 专业版打开目标 PCB 并选中板页，确认文档已加载。运行 lceda-pro doctor 检查连接，再用 lceda-pro session list 获取会话 ID。以下示例指向作者的在线工程。使用自己的工程或副本时，替换 SESSION_ID、工程 UUID、PCB UUID 及四个焊盘名。仅复核 KVM 样例时使用前文离线命令即可。
 
     py -3 -m lceda_diffpair_audit live --session SESSION_ID --project-uuid 0aec7d5273384d20a14fbbb009d700ca --pcb-uuid 0cce753c1e5d3e52 --positive-start J6.A6 --positive-end U5.5 --negative-start J6.A7 --negative-end U5.6 --threshold-mm 0.4 --sample-step-mm 0.2 --snapshot-output testdata/new-snapshot.json --output new-report
 
@@ -85,10 +102,12 @@ B 插向快照使用 J6.B6、J6.B7，终点仍为 U5.5、U5.6。
 
 ## 作品材料
 
-项目目标和验收标准见 docs/验收表.md。KVM 示例用于验证新开发的工具，不把既有 PCB 作为新作品申报。工具生态赛道的项目演示视频可按 docs/演示录制提纲.md 展示完整演示脚本、KVM A/B 插向测量和断路诊断。京东 E 卡分享活动是另一项社媒要求，其 AI 绘制电路视频要求见 docs/京东E卡视频整改.md。
+参赛项目是赛期开发的只读复核 CLI。既有六层 KVM 板用于验证。演示中的命令、报告与异常处理可按[验收表](./docs/验收表.md)逐项复查。
 
 源码采用 MIT 许可证。testdata 中由用户提供的工程和测量资料归原作者所有，不属于工具源码的 MIT 授权范围。
 
 ## 开发记录
 
-2026-12-24 开始项目。使用者提供并授权公开 KVM 工程及历史测量基线；Codex 协助实现 CLI 桥接、路径分析、测试和验证文档。公开仓库于立项当日建立，从首次公开提交起保留真实的逐次开发记录。演示视频仍需由参赛者录制真实操作过程。
+2026-12-24 开始项目。使用者提供并授权公开 KVM 工程及历史测量基线；Codex 协助实现 CLI 桥接、路径分析、测试和验证文档。公开仓库于立项当日建立，从首次公开提交起保留真实的逐次开发记录。
+
+2026-12-25 在嘉立创 EDA 专业版 4.1.128 的在线 PCB1 复测两种插向，将四条路径与 CSV 基线逐项核对，制作演示回放。

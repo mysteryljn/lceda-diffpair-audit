@@ -40,6 +40,8 @@ def render_markdown(report):
 
     lines.extend([
         "",
+        "P/N 平面长度差为 {:.5f} mm。".format(report["lengthDeltaMm"]),
+        "",
         "## 分层长度",
         "",
         "| P 层 | 长度 (mm) |",
@@ -52,7 +54,7 @@ def render_markdown(report):
         "",
         "## 局部几何筛查",
         "",
-        "同层中心线间距阈值为 {:.3f} mm。采样步长为 {:.3f} mm。".format(
+        "沿 P 线采样，计算距同层 N 线的最近距离。阈值为 {:.3f} mm。采样步长为 {:.3f} mm。".format(
             report["thresholdMm"], report["sampleStepMm"]
         ),
     ])
@@ -77,7 +79,14 @@ def render_markdown(report):
             )
     else:
         lines.append("")
-        lines.append("按所选阈值未检测到分离区段。")
+        lines.append("可比较区段中未检测到超阈值的采样点。")
+
+    for role, route in (("P", positive), ("N", negative)):
+        if route["unpairedLayers"]:
+            lines.append("")
+            lines.append("**{} 线以下图层缺少同层对侧走线，需另查**  {}".format(
+                role, _escape("、".join(route["unpairedLayers"]))
+            ))
 
     if positive["alternativeRouteExists"] or negative["alternativeRouteExists"]:
         lines.extend([

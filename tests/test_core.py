@@ -170,6 +170,58 @@ class DifferentialAuditTests(unittest.TestCase):
 
         self.assertTrue(report["positive"]["alternativeRouteExists"])
 
+    def test_endpad_gap_is_not_silently_bridged(self):
+        snapshot = make_snapshot()
+        snapshot["segments"][1]["bMm"] = [3.8, 0]
+        with self.assertRaises(RouteNotFoundError):
+            self.audit(snapshot, 0.25)
+
+    def test_reversed_segment_keeps_route_direction_and_peak(self):
+        snapshot = make_snapshot()
+        segment = snapshot["segments"][0]
+        segment["aMm"], segment["bMm"] = segment["bMm"], segment["aMm"]
+        interval = self.audit(snapshot, 0.15)["separationIntervals"][0]
+        self.assertEqual(interval["startMm"], (0, 0))
+        self.assertEqual(interval["endMm"], (2, 0))
+        self.assertEqual(interval["peakMm"], (0, 0))
+
+    def test_short_bend_next_to_via_is_included(self):
+        snapshot = make_snapshot()
+        bend = [2, 0.004]
+        snapshot["segments"][0]["bMm"] = bend
+        snapshot["segments"].append({
+            "id": "bend", "net": "USB_P", "layerId": 1,
+            "aMm": bend, "bMm": [2, 0],
+        })
+        path = self.audit(snapshot, 0.25)["positive"]
+        self.assertAlmostEqual(path["lengthMm"], (4 + 0.004 ** 2) ** 0.5 + 0.004 + 2)
+        self.assertFalse(path["alternativeRouteExists"])
+
+    def test_multilayer_contact_requires_plating_and_unique_layer(self):
+        snapshot = make_snapshot()
+        pad = snapshot["endpoints"][0]
+        pad["layerId"] = 12
+        with self.assertRaises(AuditInputError):
+            self.audit(snapshot, 0.25)
+        pad["platedThrough"] = True
+        path = self.audit(snapshot, 0.25)["positive"]
+        self.assertEqual(path["layerSequence"], ["Top Layer", "Bottom Layer"])
+        self.assertEqual(path["viaCount"], 1)
+        snapshot["segments"].append({
+            "id": "second", "net": "USB_P", "layerId": 2,
+            "aMm": [0, 0], "bMm": [1, 0],
+        })
+        with self.assertRaises(AuditInputError):
+            self.audit(snapshot, 0.25)
+
+    def test_unpaired_layer_is_reported(self):
+        snapshot = make_snapshot()
+        snapshot["segments"][2]["layerId"] = 3
+        snapshot["endpoints"][2]["layerId"] = 3
+        report = self.audit(snapshot, 0.25)
+        self.assertEqual(report["positive"]["unpairedLayers"], ["Top Layer"])
+        self.assertEqual(report["negative"]["unpairedLayers"], ["3"])
+
     def test_same_net_cannot_be_a_differential_pair(self):
         with self.assertRaises(AuditInputError):
             audit_pair(

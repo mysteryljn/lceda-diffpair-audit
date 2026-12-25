@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 
-from .core import audit_pair
+from .core import DEFAULT_PAD_LIMIT_MM, audit_pair
 from .report import render_markdown
 
 
@@ -18,8 +18,11 @@ def _endpoint_arguments(parser):
     parser.add_argument("--negative-end", required=True)
     parser.add_argument("--threshold-mm", required=True, type=float)
     parser.add_argument("--sample-step-mm", default=0.2, type=float)
-    parser.add_argument("--maximum-pad-distance-mm", default=5.0, type=float)
+    parser.add_argument("--maximum-pad-distance-mm", default=DEFAULT_PAD_LIMIT_MM, type=float,
+                        help="Maximum endpoint offset in mm (default: %(default)s)")
     parser.add_argument("--output", help="Write a Markdown and JSON report")
+    parser.add_argument("--with-paths", action="store_true",
+                        help="Include path geometry and P-to-N samples in JSON for the local viewer")
 
 
 def _parse_args(argv):
@@ -181,6 +184,7 @@ def main(argv=None):
         args.threshold_mm,
         sample_step_mm=args.sample_step_mm,
         maximum_pad_distance_mm=args.maximum_pad_distance_mm,
+        include_paths=args.with_paths,
     )
     markdown = render_markdown(report)
 
@@ -199,6 +203,6 @@ def main(argv=None):
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, RuntimeError, ValueError) as exc:
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
         print("Error: {}".format(exc), file=sys.stderr)
         sys.exit(2)

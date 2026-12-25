@@ -1,4 +1,5 @@
 {
+  "lengthDeltaMm": 0.00047135805099962624,
   "negative": {
     "alternativeRouteExists": false,
     "end": "U5.6",
@@ -39,6 +40,7 @@
       10.0711,
       65.18402
     ],
+    "unpairedLayers": [],
     "viaCount": 4
   },
   "notes": [
@@ -87,6 +89,7 @@
       10.56894,
       65.18402
     ],
+    "unpairedLayers": [],
     "viaCount": 4
   },
   "projectUuid": "0aec7d5273384d20a14fbbb009d700ca",
@@ -100,7 +103,11 @@
       "layerId": 17,
       "layerName": "Inner3",
       "maximumDistanceMm": 1.8999199999999998,
-      "sampleCount": 16,
+      "peakMm": [
+        8.7503,
+        63.24854
+      ],
+      "sampleCount": 13,
       "startMm": [
         10.512000819999999,
         63.71999956
@@ -114,6 +121,10 @@
       "layerId": 1,
       "layerName": "Top Layer",
       "maximumDistanceMm": 1.8999199999999998,
+      "peakMm": [
+        8.7503,
+        63.24854
+      ],
       "sampleCount": 13,
       "startMm": [
         8.7503,
@@ -128,7 +139,11 @@
       "layerId": 16,
       "layerName": "Inner2",
       "maximumDistanceMm": 1.8999199999999998,
-      "sampleCount": 14,
+      "peakMm": [
+        8.7503,
+        60.949839999999995
+      ],
+      "sampleCount": 12,
       "startMm": [
         8.7503,
         60.949839999999995
@@ -142,6 +157,10 @@
       "layerId": 16,
       "layerName": "Inner2",
       "maximumDistanceMm": 0.7684371807561822,
+      "peakMm": [
+        12.189703477142857,
+        61.45500027999999
+      ],
       "sampleCount": 6,
       "startMm": [
         11.604762885714285,
@@ -156,7 +175,11 @@
       "layerId": 16,
       "layerName": "Inner2",
       "maximumDistanceMm": 1.2699999999999996,
-      "sampleCount": 11,
+      "peakMm": [
+        17.46504,
+        62.872620000000005
+      ],
+      "sampleCount": 9,
       "startMm": [
         16.438194199999998,
         63.32499908

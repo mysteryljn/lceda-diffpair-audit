@@ -100,12 +100,17 @@ function findEndpoint(wanted) {
     }
   }
 
+  const layerId = selected.getState_Layer();
+  if (layerId === 12 && (!selected.getState_Hole() || !selected.getState_Metallization())) {
+    throw new Error("A multilayer endpoint must have a plated hole: " + reference.padNumber);
+  }
   return {
     label: wanted.designator + "." + wanted.padNumber,
     designator: wanted.designator,
     padNumber: reference.padNumber,
     net: reference.net,
-    layerId: selected.getState_Layer(),
+    layerId,
+    ...(layerId === 12 ? { platedThrough: true } : {}),
     xMm: selected.getState_X() * 0.0254,
     yMm: selected.getState_Y() * 0.0254
   };
@@ -129,7 +134,7 @@ return {
   boardTitle: board.title || "",
   sourceUnits: "EDA internal units converted from mil to mm",
   layers: layers
-    .filter(item => item.type === "SIGNAL" || item.type === "PLANE")
+    .filter(item => item.layerStatus !== 0 && (item.type === "SIGNAL" || item.type === "PLANE"))
     .map(item => ({ id: item.id, name: item.name, type: item.type })),
   endpoints,
   segments: lines

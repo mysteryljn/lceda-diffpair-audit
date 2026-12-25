@@ -3,6 +3,7 @@ import os
 import unittest
 
 from lceda_diffpair_audit.core import audit_pair
+from lceda_diffpair_audit.verify_kvm import verify
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,6 +30,13 @@ class KvmBaselineTests(unittest.TestCase):
             threshold,
             sample_step_mm=0.2,
         )
+
+    def test_all_endpoint_measurements_match_the_archived_csv(self):
+        results, worst = verify(load_snapshot("kvm-board.json"))
+        self.assertEqual(len(results), 15)
+        self.assertLess(worst, 0.000005)
+        self.assertAlmostEqual(results["USB_DBG-B"]["lengthDeltaMm"], 0.04345, places=5)
+        self.assertEqual(results["ETH_TX"]["positive"]["layerSequence"], ["Inner2", "Top Layer"])
 
     def test_usb_debug_a_matches_endpoint_measurement(self):
         report = self.audit("a", "J6.A6", "J6.A7")

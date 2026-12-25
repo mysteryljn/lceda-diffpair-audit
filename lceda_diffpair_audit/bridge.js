@@ -16,6 +16,70 @@ if (!board || board.uuid !== __CLI__.args.boardUuid) {
   throw new Error("The EDA session is not open on the requested PCB");
 }
 
+const marker = __CLI__.args.marker;
+if (marker) {
+  const currentTab = await eda.dmt_SelectControl.getCurrentDocumentInfo();
+  if (!currentTab || !currentTab.tabId || currentTab.uuid !== board.uuid ||
+      (currentTab.parentProjectUuid && currentTab.parentProjectUuid !== project.uuid)) {
+    throw new Error("Focus the requested PCB tab before locating a measurement");
+  }
+  const { peak, nearest, layerId, sourceNet, oppositeNet } = marker;
+  const validPoint = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+  if (!validPoint(peak) || !validPoint(nearest) || !Number.isInteger(layerId) ||
+      !sourceNet || !oppositeNet || sourceNet === oppositeNet) {
+    throw new Error("Invalid interval geometry");
+  }
+
+  // Both ends must still touch the expected tracks in the live document.
+  const tracks = await eda.pcb_PrimitiveLine.getAll();
+  function onTrack(point, net) {
+    return tracks.some(track => {
+      if (track.getState_Net() !== net || track.getState_Layer() !== layerId) return false;
+      const ax = track.getState_StartX();
+      const ay = track.getState_StartY();
+      const dx = track.getState_EndX() - ax;
+      const dy = track.getState_EndY() - ay;
+      const x = point[0] / 0.0254 - ax;
+      const y = point[1] / 0.0254 - ay;
+      const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(x - t * dx, y - t * dy) < 0.005;
+    });
+  }
+  if (!onTrack(peak, sourceNet) || !onTrack(nearest, oppositeNet)) {
+    throw new Error("Track geometry changed. Run the audit again.");
+  }
+
+  const [startX, startY] = peak.map(v => v / 0.0254);
+  const [endX, endY] = nearest.map(v => v / 0.0254);
+  const markers = [
+    { type: "circle", x: startX, y: startY, r: 9 },
+    { type: "line", startX, startY, endX, endY },
+    { type: "circle", x: endX, y: endY, r: 4 }
+  ];
+  const finalTab = await eda.dmt_SelectControl.getCurrentDocumentInfo();
+  if (finalTab?.tabId !== currentTab.tabId || finalTab.uuid !== board.uuid ||
+      !(await eda.sys_Environment.isOnlineMode()) ||
+      (await eda.dmt_Project.getCurrentProjectInfo())?.uuid !== project.uuid) {
+    throw new Error("The active document changed during measurement");
+  }
+  if (!(await eda.pcb_Layer.selectLayer(layerId))) {
+    throw new Error("EDA could not select the measured layer");
+  }
+  // Fit both marker circles and leave context around short gaps. In 4.1.128
+  // auto-zoom on a vertical marker can leave the whole board in view.
+  const spanMil = Math.max(Math.abs(endX - startX), Math.abs(endY - startY));
+  const scale = Math.min(50, 2200 / (spanMil + 20));
+  const bounds = await eda.dmt_EditorControl.zoomTo(
+    (startX + endX) / 2, (startY + endY) / 2, scale, currentTab.tabId
+  );
+  if (!bounds) throw new Error("EDA could not center the measured interval");
+  const shown = await eda.dmt_EditorControl.generateIndicatorMarkers(
+    markers, { r: 255, g: 138, b: 25, alpha: 1 }, 2, false, currentTab.tabId
+  );
+  if (!shown) throw new Error("EDA could not display the PCB indicator markers");
+  return { projectUuid: project.uuid, pcbUuid: board.uuid, shown: true };
+}
+
 const labels = __CLI__.args.pins || [];
 if (!Array.isArray(labels) || labels.length !== 4) {
   throw new Error("Exactly four endpoint labels are required");

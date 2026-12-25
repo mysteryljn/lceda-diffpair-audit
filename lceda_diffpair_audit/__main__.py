@@ -22,7 +22,7 @@ def _endpoint_arguments(parser):
                         help="Maximum endpoint offset in mm (default: %(default)s)")
     parser.add_argument("--output", help="Write a Markdown and JSON report")
     parser.add_argument("--with-paths", action="store_true",
-                        help="Include path geometry and P-to-N samples in JSON for the local viewer")
+                        help="Include path geometry and bidirectional samples for the local viewer")
 
 
 def _parse_args(argv):
@@ -45,6 +45,10 @@ def _parse_args(argv):
     live_parser.add_argument("--project-uuid", required=True)
     live_parser.add_argument("--pcb-uuid", required=True)
     live_parser.add_argument(
+        "--locate", nargs="?", const="worst", metavar="P:1|N:1|worst",
+        help="Show temporary canvas markers on a new live measurement (default: largest gap)",
+    )
+    live_parser.add_argument(
         "--snapshot-output",
         help="Save the selected live networks for repeatable offline checks",
     )
@@ -66,7 +70,7 @@ def _read_envelope(stdout):
     raise ValueError("The EDA CLI did not return a JSON result")
 
 
-def _read_live_snapshot(args):
+def _invoke_eda(args, payload):
     executable = shutil.which("lceda-pro")
     if executable is None:
         raise RuntimeError(
@@ -74,26 +78,11 @@ def _read_live_snapshot(args):
             "that can access the installed mainland client."
         )
 
-    labels = [
-        args.positive_start,
-        args.positive_end,
-        args.negative_start,
-        args.negative_end,
-    ]
-    pins = []
-    for label in labels:
-        if "." not in label:
-            raise ValueError(
-                "Endpoint {!r} must use the Designator.PadNumber form".format(label)
-            )
-        designator, pad_number = label.rsplit(".", 1)
-        pins.append({"designator": designator, "padNumber": pad_number})
-
     bridge_path = os.path.join(os.path.dirname(__file__), "bridge.js")
     bridge_args = json.dumps({
         "projectUuid": args.project_uuid,
         "boardUuid": args.pcb_uuid,
-        "pins": pins,
+        **payload,
     }, ensure_ascii=False, separators=(",", ":"))
     command = [
         executable,
@@ -120,7 +109,7 @@ def _read_live_snapshot(args):
     if not envelope.get("ok"):
         error = envelope.get("error", {})
         raise RuntimeError(
-            "EDA read failed: {} {}".format(
+            "EDA command failed: {} {}".format(
                 error.get("code", "unknown"),
                 error.get("message", completed.stderr.strip()),
             ).strip()
@@ -128,12 +117,71 @@ def _read_live_snapshot(args):
 
     snapshot = envelope.get("value")
     if not isinstance(snapshot, dict):
-        raise RuntimeError("The EDA bridge returned an invalid PCB snapshot")
+        raise RuntimeError("The EDA bridge returned an invalid response")
     if snapshot.get("projectUuid") != args.project_uuid:
         raise RuntimeError("The EDA bridge returned an unexpected project UUID")
     if snapshot.get("pcbUuid") != args.pcb_uuid:
         raise RuntimeError("The EDA bridge returned an unexpected PCB UUID")
     return snapshot
+
+
+def _read_live_snapshot(args):
+    labels = [
+        args.positive_start,
+        args.positive_end,
+        args.negative_start,
+        args.negative_end,
+    ]
+    pins = []
+    for label in labels:
+        if "." not in label:
+            raise ValueError(
+                "Endpoint {!r} must use the Designator.PadNumber form".format(label)
+            )
+        designator, pad_number = label.rsplit(".", 1)
+        pins.append({"designator": designator, "padNumber": pad_number})
+    return _invoke_eda(args, {"pins": pins})
+
+
+def _location(report, selection):
+    directions = {"P": "separationIntervals", "N": "reverseSeparationIntervals"}
+    choices = {
+        "{}:{}".format(role, index): item
+        for role, key in directions.items()
+        for index, item in enumerate(report[key], 1)
+    }
+    if selection == "worst":
+        if not choices:
+            return None
+        selection = max(choices, key=lambda key: choices[key]["maximumDistanceMm"])
+    selection = selection.upper()
+    if selection not in choices:
+        raise ValueError("Unknown interval {}. Use a reported P:1 or N:1 label.".format(selection))
+    interval = choices[selection]
+    source, opposite = report["positive"], report["negative"]
+    if selection.startswith("N:"):
+        source, opposite = opposite, source
+    return selection, interval, {
+        "layerId": interval["layerId"],
+        "peak": interval["peakMm"],
+        "nearest": interval["nearestMm"],
+        "sourceNet": source["net"],
+        "oppositeNet": opposite["net"],
+    }
+
+
+def _locate(args, report):
+    location = _location(report, args.locate)
+    if location is None:
+        print("No above-threshold samples to mark.")
+        return
+    label, item, marker = location
+    result = _invoke_eda(args, {"marker": marker})
+    if result.get("shown") is not True:
+        raise RuntimeError("EDA did not confirm the marker")
+    print("EDA marker {} on {} at ({:.4f}, {:.4f}) mm, gap {:.4f} mm".format(
+        label, item["layerName"], *item["peakMm"], item["maximumDistanceMm"]
+    ))
 
 
 def _load_snapshot(args):
@@ -197,6 +245,8 @@ def main(argv=None):
     else:
         print(markdown)
         print("Use --output to save the JSON data and Markdown report.")
+    if args.command == "live" and args.locate:
+        _locate(args, report)
     return 0
 
 

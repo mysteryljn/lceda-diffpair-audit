@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="style.css">
+  <title>项目演示视频 · 嘉立创EDA差分布线复核工具</title>
+</head>
+<body>
+<header>
+  <nav>
+    <a class="brand" href="./index.html"><i aria-hidden="true"></i>差分布线复核</a>
+    <a href="./demo.html">演示视频</a>
+    <a href="https://github.com/mysteryljn/lceda-diffpair-audit">GitHub ↗</a>
+  </nav>
+</header>
+<main class="demo">
+  <h1>同一个 USB-C，正反插走线差多少？</h1>
+  <p>嘉立创EDA差分布线复核工具 · 工具生态赛道 · 01:33</p>
+  <video playsinline controls preload="metadata" src="./demo.mp4#t=0.1" aria-label="差分布线复核工具功能演示"></video>
+  <div class="chapters">
+    <button data-time="8">00:08 在线读取</button>
+    <button data-time="20">00:20 正反插</button>
+    <button data-time="38">00:38 分层复核</button>
+    <button data-time="48">00:48 调阈值</button>
+    <button data-time="65">01:05 断路</button>
+    <button data-time="74">01:14 测试</button>
+  </div>
+  <p>在六层 KVM 板上，用嘉立创 EDA 专业版 CLI 按焊盘追踪 USB-C 的两种插向。视频按实测命令、输出和工程坐标制作，包含 9 项初版测试。当前版本已扩至 15 项，可在交互页切换 15 组端点核对。</p>
+  <p>#嘉立创EDA AI生态热身赛</p>
+  <footer><a href="./index.html">打开交互复核 →</a><a href="./demo.mp4" download>下载 MP4</a><a href="https://github.com/mysteryljn/lceda-diffpair-audit/blob/main/docs/验收表.md">查看验收表 ↗</a></footer>
+</main>
+<script>
+  const video = document.querySelector("video");
+  for (const button of document.querySelectorAll("[data-time]")) {
+    button.addEventListener("click", () => {
+      video.currentTime = Number(button.dataset.time);
+      video.play();
+    });
+  }
+</script>
+</body>
+</html>

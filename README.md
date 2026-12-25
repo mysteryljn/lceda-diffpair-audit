@@ -10,13 +10,16 @@
 
 评审或试用时，可以先用仓库内的六层 KVM 快照完成复核。快照里的两种插向共用 DBG_DP、DBG_DM 两个网名，起点分别是 J6.A6/A7 和 J6.B6/B7，终点都在 U5.5/6。
 
-[观看 93 秒演示](./docs/demo.mp4) · [目标验收表](./docs/验收表.md) · [原始测量基线](./testdata/PCB1_差分逐层长度.csv)
+[观看 93 秒演示](https://mysteryljn.github.io/lceda-diffpair-audit/demo.html) · [交互复核 15 组端点](https://mysteryljn.github.io/lceda-diffpair-audit/) · [目标验收表](./docs/验收表.md) · [原始测量基线](./testdata/PCB1_差分逐层长度.csv)
+
+**浏览器体验**　打开交互页，先看 USB_DBG-B，再切换 USB_DBG-A。两种插向的 P/N 平面长度差分别为 0.04345 mm 和 0.00047 mm。选择 Inner2，点击任一区段定位峰值坐标。切回全部图层，将阈值由 0.40 mm 调至 2.00 mm，A 插向的 5 段提示会清空。下载仓库后也可双击 `docs/index.html` 离线操作，视频保存在 [docs/demo.mp4](./docs/demo.mp4)。
 
 下载并解压仓库，在有 `README.md` 的目录打开 PowerShell。用 `py -3 --version` 确认 Python 版本为 3.6 或更高。离线复核只用 Python 标准库。macOS 和 Linux 可将下方各案例中的 `py -3` 换成 `python3`，逐条执行。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-demo.ps1
 py -3 -m unittest discover -s tests -v
+py -3 -m lceda_diffpair_audit.verify_kvm
 ```
 
 1. **找出多走的那一层。** 比较末尾两个 KVM 报告，按图层名对齐。B 插向的 P、N 在 Inner2 分别多走约 1.435 mm、1.391 mm，顶层和 Inner3 各自的长度与 A 插向相同，每腿多经过一个贯通孔。按焊盘核对结果见下方表格。
@@ -69,7 +72,19 @@ powershell -ExecutionPolicy Bypass -File scripts/run-demo.ps1
 
     py -3 -m unittest discover -s tests -v
 
-九项测试覆盖两层换层和过孔计数、等长及不同长度的旁路、断路检测、阈值变化、真实 KVM A/B 插向的测量回归。
+视频录制时的 9 项测试覆盖两层换层和过孔计数、等长及不同长度的旁路、断路检测、阈值变化和 KVM A/B 插向。当前共 15 项，新增过孔附近短折线、反向图元、焊盘缺口、多层金属化焊盘、缺少同层对侧走线和整组 CSV 回归。
+
+## 核对 30 条路径
+
+`py -3 -m lceda_diffpair_audit.verify_kvm` 使用 `testdata/kvm-board.json` 的几何数据重新寻路，从归档 CSV 读取端点、网络名和预期值。对照 13 对差分信号，其中两对 USB-C 各有两种插向。逐条检查总长、L1/L3/L4/L6 长度、换层顺序、过孔数及路径唯一性。总长和各层长度的容差为 0.01 mm。失败时命令以非零状态退出。
+
+当前快照预期输出 `PASS 30 paths / 150 lengths / 30 layer sequences / 30 via counts`，最大数值差为 0.000004986 mm。这个数值反映 CSV 的小数舍入和几何计算一致性。用 `--build-demo` 可在验证通过后重建交互页数据。
+
+## 查看自己的路径
+
+在任意 `file` 或 `live` 命令末尾加 `--with-paths --output result`。打开 `docs/index.html`，点击“打开本地报告”，选择 `result.json`。页面直接读取本地文件。P、N 两条折线按工程坐标绘制，亮点表示 P 线上超过设定间距的采样点，切换图层后其余层变暗。图中以圆圈标记相邻走线换层处，过孔总数包含焊盘中心的换层过孔。缺少同层对侧走线时单独提示。
+
+用上方阈值案例生成 `result.json` 后，交互页默认显示两个区段。将滑块调至 0.65 mm，区段数应降为零。
 
 ## KVM 实板复现
 
@@ -98,7 +113,9 @@ B 插向快照使用 J6.B6、J6.B7，终点仍为 U5.5、U5.6。
 
 ## 几何范围
 
-当前实现处理直线走线与正常贯通孔，读取弧形走线或盲孔、微孔时返回明确诊断。局部间隔筛查按可调采样步长，对实际铜线中心线作几何测量。报告包含路径歧义检测和断路检查。阻抗、传播延迟、封装内部电气路径、回流和眼图需要独立评估。
+当前实现处理端点相连的直线走线、普通贯通孔、单层焊盘和具有唯一中心接点的金属化通孔焊盘。按同网顶点建图，坐标键分辨率 0.0001 mm。过孔在每层选取 0.005 mm 范围内最近的接点。默认焊盘连接容差从 5 mm 收紧至 0.005 mm，旧数据若有较大的焊盘内引线偏移，可在核对后用 `--maximum-pad-distance-mm` 显式设置。连接偏移纳入平面长度。走线中途交叉、覆铜连通和焊盘轮廓接触需回到 EDA 核对。
+
+弧形走线、盲孔、微孔及无法唯一判定的多层焊盘会给出诊断。筛查沿 P 线按指定最大步长采样，计算到同层 N 线的最近中心线距离，连续超阈值的点按图层归组，短于采样步长的峰值可能漏检。阻抗、传播延迟、封装内部电气路径、回流和眼图需要独立评估。
 
 ## 作品材料
 

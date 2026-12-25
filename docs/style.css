@@ -1,0 +1,73 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  color: #142b39;
+  background: #f4f7f8;
+  font: 15px/1.6 Inter, "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+header { background: #112a38; color: white; }
+nav, main { width: min(1216px, 93%); margin: auto; }
+nav, footer, .row, .controls, .legend, .chapters { display: flex; align-items: center; gap: 16px; }
+nav { height: 66px; gap: 26px; }
+a { color: #12698d; text-decoration: none; }
+a:hover { text-decoration: underline; }
+nav a { color: #ebf5fc; }
+.brand { margin-right: auto; font-weight: 700; font-size: 18px; }
+.brand i { display: inline-block; width: 22px; height: 11px; border-top: 3px solid #65e5ce; border-bottom: 3px solid #80acff; transform: skewY(-28deg); margin-right: 12px; }
+main { padding: 30px 0; }
+.row { justify-content: space-between; }
+.heading { margin-bottom: 23px; flex-wrap: wrap; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(24px, 3vw, 32px); line-height: 1.4; letter-spacing: -.03em; }
+h2, label { font-size: 15px; font-weight: 600; }
+p, small { color: #506575; }
+p { margin-top: 6px; }
+button, select { border: 1px solid #bdcdd6; background: white; padding: 8px 13px; color: inherit; font: inherit; border-radius: 6px; cursor: pointer; }
+select { font-family: "IBM Plex Mono", Consolas, monospace; }
+button:hover, select:hover { border-color: #087972; }
+#open { background: #07655e; color: white; border-color: #07655e; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 352px; gap: 20px; }
+.plot, aside { border: 1px solid #d7e2e7; border-radius: 12px; overflow: hidden; background: white; }
+.plot { display: flex; flex-direction: column; min-width: 0; background: #102330; color: #e5f1f7; }
+.tools, .status { padding: 14px 21px; }
+.tools select { background: #1c3748; border-color: #425e70; }
+.legend, .status { font-size: 13px; }
+.legend span::before { content: ""; display: inline-block; margin-right: 6px; vertical-align: middle; width: 14px; height: 3px; background: currentColor; }
+.legend .p { color: #45e4bc; }
+.legend .n { color: #8bb5ff; }
+.warn { color: #ffae60; }
+canvas { width: 100%; height: 430px; flex: 1; min-height: 400px; cursor: crosshair; background: #0d1d29; }
+.status { font-family: Consolas, monospace; color: #b7cdd9; }
+aside { padding: 22px; }
+strong { font-size: 20px; }
+strong, output, .numeric { color: #0a665e; font-family: "IBM Plex Mono", Consolas, monospace; }
+#paths { border-top: 1px solid #e3eaef; border-bottom: 1px solid #e3eaef; margin: 15px 0 19px; }
+.route { padding: 12px 0; overflow-wrap: anywhere; }
+.route + .route { border-top: 1px solid #e3eaef; }
+.route small { display: block; margin-top: 3px; }
+#messages, #error { color: #954509; font-size: 14px; }
+#messages:not(:empty), #error { margin-bottom: 15px; }
+#limit { width: 100%; margin: 14px 0 20px; accent-color: #0a7468; }
+#peaks { height: 165px; overflow-y: auto; margin-top: 10px; }
+#peaks button { display: flex; gap: 10px; width: 100%; justify-content: space-between; align-items: center; border: 1px solid transparent; border-radius: 4px; padding: 9px 6px; font-size: 13px; }
+#peaks button:hover, #peaks button.active { background: #fff5e9; border-color: #f1c395; }
+#peaks b { color: #974504; }
+.hint { font-size: 14px; margin-top: 16px; }
+footer { border-top: 1px solid #dae2e6; margin-top: 26px; padding: 18px 0; flex-wrap: wrap; font-size: 14px; }
+footer span { margin-left: auto; color: #556879; }
+.demo { max-width: 940px; }
+video { display: block; background: #0d1d29; width: 100%; max-height: 64vh; aspect-ratio: 16 / 9; margin: 20px 0 14px; border-radius: 8px; }
+.chapters { gap: 7px; flex-wrap: wrap; margin-bottom: 14px; }
+.chapters button { font-size: 14px; }
+@media (max-width: 880px) {
+  .grid { grid-template-columns: 1fr; }
+  canvas { min-height: 310px; height: 45vh; }
+  nav, .controls, .legend { gap: 10px; font-size: 13px; }
+  .brand { font-size: 16px; }
+  .tools, .status { padding: 12px; flex-wrap: wrap; gap: 8px; }
+  .legend span::before { width: 8px; margin-right: 3px; }
+  .controls { flex-wrap: wrap; }
+  footer span { margin: 0; }
+  main { padding-top: 21px; }
+}

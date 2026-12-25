@@ -8,7 +8,12 @@ import subprocess
 import sys
 
 from .core import DEFAULT_PAD_LIMIT_MM, audit_pair
-from .report import render_markdown
+from .batch import ENDPOINT_KEYS, compare_scans, load_pair_manifest, scan_snapshot
+from .report import (
+    render_comparison_markdown,
+    render_markdown,
+    render_scan_markdown,
+)
 
 
 def _endpoint_arguments(parser):
@@ -53,6 +58,32 @@ def _parse_args(argv):
         help="Save the selected live networks for repeatable offline checks",
     )
     _endpoint_arguments(live_parser)
+
+    scan_parser = subparsers.add_parser(
+        "scan", help="Scan EDA-defined pairs or the explicit endpoints in a manifest"
+    )
+    scan_source = scan_parser.add_mutually_exclusive_group(required=True)
+    scan_source.add_argument("--snapshot", help="Normalized offline PCB snapshot")
+    scan_source.add_argument("--session", help="Live EDA session ID")
+    scan_parser.add_argument("--project-uuid")
+    scan_parser.add_argument("--pcb-uuid")
+    scan_parser.add_argument("--snapshot-output", help="Save live geometry for repeatable offline checks")
+    scan_parser.add_argument("--pairs", help="Explicit endpoint manifest (default: discover EDA-defined pairs)")
+    scan_parser.add_argument("--threshold-mm", type=float, default=0.4)
+    scan_parser.add_argument("--sample-step-mm", type=float, default=0.2)
+    scan_parser.add_argument("--review-length-mm", type=float, default=0.1)
+    scan_parser.add_argument("--output", required=True)
+
+    compare_parser = subparsers.add_parser(
+        "compare", help="Compare scan results from two snapshots of one PCB"
+    )
+    compare_parser.add_argument("--before-snapshot", required=True)
+    compare_parser.add_argument("--after-snapshot", required=True)
+    compare_parser.add_argument("--pairs", help="Explicit endpoint manifest (default: use EDA definitions stored in both snapshots)")
+    compare_parser.add_argument("--threshold-mm", type=float, default=0.4)
+    compare_parser.add_argument("--sample-step-mm", type=float, default=0.2)
+    compare_parser.add_argument("--review-length-mm", type=float, default=0.1)
+    compare_parser.add_argument("--output", required=True)
     return parser.parse_args(argv)
 
 
@@ -125,22 +156,22 @@ def _invoke_eda(args, payload):
     return snapshot
 
 
-def _read_live_snapshot(args):
-    labels = [
-        args.positive_start,
-        args.positive_end,
-        args.negative_start,
-        args.negative_end,
-    ]
+def _pins(labels):
     pins = []
     for label in labels:
-        if "." not in label:
+        if "." not in label or not all(label.rsplit(".", 1)):
             raise ValueError(
                 "Endpoint {!r} must use the Designator.PadNumber form".format(label)
             )
         designator, pad_number = label.rsplit(".", 1)
         pins.append({"designator": designator, "padNumber": pad_number})
-    return _invoke_eda(args, {"pins": pins})
+    return pins
+
+
+def _read_live_snapshot(args):
+    labels = [getattr(args, key) for key in
+              ("positive_start", "positive_end", "negative_start", "negative_end")]
+    return _invoke_eda(args, {"pins": _pins(labels)})
 
 
 def _location(report, selection):
@@ -187,11 +218,34 @@ def _locate(args, report):
 def _load_snapshot(args):
     if args.command == "live":
         return _read_live_snapshot(args)
-    with open(args.snapshot, "r", encoding="utf-8") as source:
+    with open(args.snapshot, "r", encoding="utf-8-sig") as source:
         snapshot = json.load(source)
     if not isinstance(snapshot, dict):
         raise ValueError("The snapshot root must be a JSON object")
     return snapshot
+
+
+def _load_json(path):
+    with open(path, "r", encoding="utf-8-sig") as source:
+        value = json.load(source)
+    if not isinstance(value, dict):
+        raise ValueError("{} must contain a JSON object".format(path))
+    return value
+
+
+def _batch_scan(snapshot, pairs, args):
+    return scan_snapshot(
+        snapshot, pairs, threshold_mm=args.threshold_mm,
+        sample_step_mm=args.sample_step_mm,
+        review_length_mm=args.review_length_mm,
+    )
+
+
+def _read_live_scan(args, pairs):
+    if pairs is None:
+        return _invoke_eda(args, {"batch": True, "autoPairs": True})
+    labels = sorted({pair[key] for pair in pairs for key in ENDPOINT_KEYS})
+    return _invoke_eda(args, {"batch": True, "pins": _pins(labels)})
 
 
 def _write_report(output_base, report, markdown):
@@ -209,6 +263,30 @@ def _write_report(output_base, report, markdown):
     return json_path, markdown_path
 
 
+def _check_output_collisions(output_base, input_paths):
+    if not output_base:
+        return
+    base, extension = os.path.splitext(output_base)
+    if extension.lower() in (".json", ".md", ".markdown"):
+        output_base = base
+    report_paths = {
+        os.path.normcase(os.path.abspath(output_base + ".json")),
+        os.path.normcase(os.path.abspath(output_base + ".md")),
+    }
+    for path in input_paths:
+        if path and os.path.normcase(os.path.abspath(path)) in report_paths:
+            raise ValueError("Report output would overwrite an input file: " + path)
+
+
+def _check_distinct_inputs(input_paths):
+    normalized = [
+        os.path.normcase(os.path.abspath(path))
+        for path in input_paths if path
+    ]
+    if len(normalized) != len(set(normalized)):
+        raise ValueError("Before and after snapshots must be different files")
+
+
 def _write_snapshot(path, snapshot):
     with open(path, "w", encoding="utf-8", newline="\n") as target:
         json.dump(snapshot, target, ensure_ascii=False, indent=2, sort_keys=True)
@@ -218,8 +296,50 @@ def _write_snapshot(path, snapshot):
 def main(argv=None):
     args = _parse_args(argv)
     if not args.command:
-        raise SystemExit("Choose the file or live command.")
+        raise SystemExit("Choose file, live, scan or compare.")
 
+    if args.command == "scan":
+        pairs = load_pair_manifest(_load_json(args.pairs)) if args.pairs else None
+        _check_output_collisions(args.output, [args.snapshot, args.snapshot_output])
+        if args.snapshot:
+            if args.snapshot_output or args.project_uuid or args.pcb_uuid:
+                raise ValueError("--snapshot-output, --project-uuid and --pcb-uuid require --session")
+            snapshot = _load_json(args.snapshot)
+        else:
+            if not args.project_uuid or not args.pcb_uuid:
+                raise ValueError("Live scan requires --project-uuid and --pcb-uuid")
+            snapshot = _read_live_scan(args, pairs)
+            if args.snapshot_output:
+                _write_snapshot(args.snapshot_output, snapshot)
+        report = _batch_scan(snapshot, pairs, args)
+        markdown = render_scan_markdown(report)
+        json_path, markdown_path = _write_report(args.output, report, markdown)
+        print("JSON report: {}".format(json_path))
+        print("Markdown report: {}".format(markdown_path))
+        summary = report["summary"]
+        print("Measured {measured}/{total}; {errors} failed, {pending} need endpoints.".format(**summary))
+        return 1 if summary["errors"] or summary["pending"] else 0
+
+    if args.command == "compare":
+        _check_distinct_inputs([args.before_snapshot, args.after_snapshot])
+        _check_output_collisions(
+            args.output, [args.before_snapshot, args.after_snapshot]
+        )
+        pairs = load_pair_manifest(_load_json(args.pairs)) if args.pairs else None
+        before = _batch_scan(_load_json(args.before_snapshot), pairs, args)
+        after = _batch_scan(_load_json(args.after_snapshot), pairs, args)
+        report = compare_scans(before, after)
+        markdown = render_comparison_markdown(report)
+        json_path, markdown_path = _write_report(args.output, report, markdown)
+        print("JSON report: {}".format(json_path))
+        print("Markdown report: {}".format(markdown_path))
+        print("Compared {} differential pairs; {} changed.".format(
+            report["summary"]["total"], report["summary"]["changed"]
+        ))
+        return 1 if before["summary"]["errors"] or after["summary"]["errors"] else 0
+
+    if args.command == "live" and args.snapshot_output:
+        _check_output_collisions(args.output, [args.snapshot_output])
     snapshot = _load_snapshot(args)
     if args.command == "live" and args.snapshot_output:
         _write_snapshot(args.snapshot_output, snapshot)

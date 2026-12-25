@@ -38,6 +38,8 @@ py -3 -m lceda_diffpair_audit.verify_kvm
 
 如遇结果差异，可在 [GitHub Issues](https://github.com/mysteryljn/lceda-diffpair-audit/issues) 附上系统、Python 版本、命令、预期与实际结果。在线复核请补充 EDA 版本，涉及私有工程时可提供脱敏后的最小样例。
 
+完整演示脚本还会扫描 KVM 清单中的 15 组端点，并用同一快照做零变化对照。派生 JSON 和 Markdown 报告写入系统临时目录。
+
 ## 三个可运行案例
 
 下面的案例都在仓库根目录执行。每个命令都会打印 Markdown 报告；添加 `--output <文件前缀>` 后会把 JSON 数据和 Markdown 报告保存到文件。
@@ -68,6 +70,26 @@ py -3 -m lceda_diffpair_audit file --snapshot examples/broken-via.json --positiv
 powershell -ExecutionPolicy Bypass -File scripts/run-demo.ps1
 ```
 
+## 整板扫描与改版对比
+
+离线复现完整 KVM 扫描不需要 EDA 账号。仓库提供归一化板快照和 15 组明确的焊盘端点。报告同时写 JSON 与 Markdown。
+
+    py -3 -m lceda_diffpair_audit scan --snapshot testdata/kvm-board.json --pairs testdata/kvm-differential-pairs.json --output kvm-scan
+
+实时扫描时，scan 一次读取清单涉及的焊盘网络并保存可复跑快照。
+
+    py -3 -m lceda_diffpair_audit scan --session SESSION_ID --project-uuid 0aec7d5273384d20a14fbbb009d700ca --pcb-uuid 0cce753c1e5d3e52 --pairs testdata/kvm-differential-pairs.json --snapshot-output before.json --output before-report
+
+完成 PCB 改版并保存后，再执行相同命令并改用 after.json 和 after-report。比较前后快照时复用同一端点清单、阈值和采样步长。
+
+    py -3 -m lceda_diffpair_audit compare --before-snapshot before.json --after-snapshot after.json --pairs testdata/kvm-differential-pairs.json --output change-report
+
+对照命令拒绝不同工程、PCB 或筛查策略。归档快照需传入端点清单。两个在线快照若保存了同一块板的 EDA 差分定义，则可省略清单。JSON 还会给出 P/N 路径形状是否变化。若长度差、最大间距等指标一增一减，报告标作“数据变化”，不会强行判定改善或恶化。
+
+不传 --pairs 时，在线扫描会读取 PCB 登记的差分网络定义。若每边各只有两个端点且位号对应明确，工具会自动配对。多分支网络会列入“待指定端点”，并以非零状态提示扫描不完整。KVM 的 HDMI 与调试 USB 网络有多分支端点，因此复现完整 15 组结果时使用仓库清单。仅有归档几何快照的离线扫描也须传入清单。
+
+风险分级先确认路径与几何模型是否足以分析。未能解析的焊盘、断开路径、曲线走线或缺少可比较采样点列为“未测定”，不把模型缺项冒充为 PCB 断路。已测路径中，多条可达路径或 P/N 过孔数不同时列为高优先级。超过同层间距或长度差阈值、以及单侧图层走线列为复核，其余列为常规。此排序不替代阻抗、回流、串扰或制造规则检查。
+
 ## 工程接入
 
 工具通过大陆版 lceda-pro CLI 连接正在运行的客户端。每次读取都核对在线状态、工程 UUID 和 PCB UUID。默认只查询图元，指定 `--locate` 时还会请求编辑器在当前 PCB 画布上生成临时指示标记。两种模式都只读设计数据。
@@ -80,7 +102,7 @@ powershell -ExecutionPolicy Bypass -File scripts/run-demo.ps1
 
     py -3 -m unittest discover -s tests -v
 
-视频录制时的 9 项测试覆盖两层换层和过孔计数、等长及不同长度的旁路、断路检测、阈值变化和 KVM A/B 插向。当前共 21 项，还覆盖过孔附近短折线、反向图元、焊盘缺口、多层金属化焊盘、缺少同层对侧走线、整组 CSV 回归、单侧绕行、方向互换、阈值相等和定位请求。
+视频录制时的 9 项测试覆盖两层换层和过孔计数、等长及不同长度的旁路、断路检测、阈值变化和 KVM A/B 插向。当前共 33 项，还覆盖过孔附近短折线、反向图元、焊盘缺口、多层金属化焊盘、缺少同层对侧走线、整组 CSV 回归、单侧绕行、方向互换、阈值相等、定位请求、批量扫描、错误分级、端点歧义和改版对比。
 
 ## 核对 30 条路径
 

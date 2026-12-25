@@ -73,7 +73,48 @@ try {
         Write-Host "Verified expected exit code $actualExitCode."
     }
 
-    Write-Host "`nAll demonstration cases completed."
+    $reproductionDirectory = Join-Path ([IO.Path]::GetTempPath()) (
+        'lceda-diffpair-demo-' + [Guid]::NewGuid().ToString('N')
+    )
+    New-Item -ItemType Directory -Path $reproductionDirectory | Out-Null
+    $comparisonCopy = Join-Path $reproductionDirectory 'comparison-source.json'
+    Copy-Item -LiteralPath 'testdata/kvm-board.json' -Destination $comparisonCopy
+    $snapshot = 'testdata/kvm-board.json'
+    $manifest = 'testdata/kvm-differential-pairs.json'
+    $before = Join-Path $reproductionDirectory 'before'
+    $comparison = Join-Path $reproductionDirectory 'comparison'
+
+    Write-Host ""
+    Write-Host "=== Reproducible KVM scan (15 endpoint pairs) ==="
+    $scanArguments = @(
+        '-m', 'lceda_diffpair_audit', 'scan',
+        '--snapshot', $snapshot, '--pairs', $manifest, '--output', $before
+    )
+    & py -3 @scanArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "KVM scan failed with exit code $LASTEXITCODE."
+    }
+
+    Write-Host ""
+    Write-Host "=== Snapshot comparison smoke test (identical inputs) ==="
+    $compareArguments = @(
+        '-m', 'lceda_diffpair_audit', 'compare',
+        '--before-snapshot', $snapshot, '--after-snapshot', $comparisonCopy,
+        '--pairs', $manifest, '--output', $comparison
+    )
+    & py -3 @compareArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Snapshot comparison failed with exit code $LASTEXITCODE."
+    }
+    $comparisonData = Get-Content -Raw -Encoding utf8 ($comparison + '.json') |
+        ConvertFrom-Json
+    if ($comparisonData.summary.changed -ne 0) {
+        throw "Identical snapshots produced $($comparisonData.summary.changed) changed pairs."
+    }
+    Write-Host "Verified zero changes for identical KVM snapshots."
+
+    Write-Host ""
+    Write-Host "All demonstration cases completed."
 }
 finally {
     Pop-Location

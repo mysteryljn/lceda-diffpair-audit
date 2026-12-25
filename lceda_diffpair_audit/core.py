@@ -40,6 +40,8 @@ def _resolve_pad(snapshot, label):
             )
         )
     pad = matches[0]
+    if pad.get("resolutionError"):
+        raise AuditInputError(pad["resolutionError"])
     if not pad.get("net"):
         raise AuditInputError("Endpoint {!r} has no PCB net".format(label))
     if "xMm" not in pad or "yMm" not in pad or "layerId" not in pad:
@@ -271,6 +273,10 @@ def _trace(snapshot, start_label, end_label, maximum_distance_mm):
                 start_label, end_label
             )
         )
+    if start_label == end_label:
+        raise AuditInputError("Start and end must be different pads: " + start_label)
+    if start_pad["net"] in snapshot.get("unsupportedNets", []):
+        raise AuditInputError("网络 {} 含弧形走线，无法完整测量".format(start_pad["net"]))
 
     graph, points = _build_network(snapshot, start_pad["net"])
     vias = [via for via in snapshot.get("vias", []) if via.get("net") == start_pad["net"]]

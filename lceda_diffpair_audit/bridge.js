@@ -80,11 +80,6 @@ if (marker) {
   return { projectUuid: project.uuid, pcbUuid: board.uuid, shown: true };
 }
 
-const labels = __CLI__.args.pins || [];
-if (!Array.isArray(labels) || labels.length !== 4) {
-  throw new Error("Exactly four endpoint labels are required");
-}
-
 const [lines, vias, pads, components, layers, arcs] = await Promise.all([
   eda.pcb_PrimitiveLine.getAll(),
   eda.pcb_PrimitiveVia.getAll(),
@@ -180,17 +175,54 @@ function findEndpoint(wanted) {
   };
 }
 
-const endpoints = labels.map(findEndpoint);
-const selectedNets = Array.from(new Set(endpoints.map(item => item.net)));
-const curvedSegments = arcs.filter(item =>
-  selectedNets.includes(item.getState_Net())
-);
-if (curvedSegments.length > 0) {
-  throw new Error(
-    "The selected networks contain curved tracks, which are not supported yet"
-  );
+let labels = __CLI__.args.pins;
+let differentialPairs;
+if (__CLI__.args.autoPairs) {
+  const configured = await eda.pcb_Drc.getAllDifferentialPairs();
+  if (!configured || typeof configured !== "object") {
+    throw new Error("EDA did not return its differential pair definitions");
+  }
+  const records = Array.isArray(configured) ? configured : Object.entries(configured)
+    .map(([key, value]) => ({...value, name: value?.name || key}));
+  differentialPairs = records.map(({name, positiveNet, negativeNet}) => {
+    if (!name || !positiveNet || !negativeNet || positiveNet === negativeNet) {
+      throw new Error("Unrecognized EDA differential pair definition");
+    }
+    return {name, positiveNet, negativeNet};
+  });
+  const nets = new Set(differentialPairs.flatMap(p => [p.positiveNet, p.negativeNet]));
+  labels = components.flatMap(component => component.getState_Pads()
+    .filter(p => nets.has(p.net))
+    .map(p => ({designator: component.getState_Designator(), padNumber: p.padNumber, net: p.net})));
+} else if (!Array.isArray(labels) || (!__CLI__.args.batch && labels.length !== 4)) {
+  throw new Error("Supply the requested endpoint labels");
 }
+const endpoints = [];
+const seen = new Set();
+for (const wanted of labels) {
+  const label = wanted.designator + "." + wanted.padNumber;
+  if (seen.has(label)) continue;
+  seen.add(label);
+  try {
+    endpoints.push(findEndpoint(wanted));
+  } catch (error) {
+    if (!__CLI__.args.batch) throw error;
+    endpoints.push({...wanted, label, resolutionError: error.message});
+  }
+}
+const selectedNets = new Set(endpoints.map(item => item.net).filter(Boolean));
+const curvedSegments = arcs.filter(item =>
+  selectedNets.has(item.getState_Net())
+);
+const unsupportedNets = Array.from(new Set(
+  curvedSegments.map(item => item.getState_Net())
+));
 
+const active = await eda.dmt_SelectControl.getCurrentDocumentInfo();
+if (active?.uuid !== board.uuid || !(await eda.sys_Environment.isOnlineMode()) ||
+    (await eda.dmt_Project.getCurrentProjectInfo())?.uuid !== project.uuid) {
+  throw new Error("The active document changed during measurement");
+}
 return {
   projectUuid: project.uuid,
   pcbUuid: board.uuid,
@@ -201,8 +233,10 @@ return {
     .filter(item => item.layerStatus !== 0 && (item.type === "SIGNAL" || item.type === "PLANE"))
     .map(item => ({ id: item.id, name: item.name, type: item.type })),
   endpoints,
+  ...(differentialPairs ? {differentialPairs} : {}),
+  unsupportedNets,
   segments: lines
-    .filter(item => selectedNets.includes(item.getState_Net()))
+    .filter(item => selectedNets.has(item.getState_Net()))
     .map(item => ({
       id: item.getState_PrimitiveId(),
       net: item.getState_Net(),
@@ -217,7 +251,7 @@ return {
       ]
     })),
   vias: vias
-    .filter(item => selectedNets.includes(item.getState_Net()))
+    .filter(item => selectedNets.has(item.getState_Net()))
     .map(item => ({
       id: item.getState_PrimitiveId(),
       net: item.getState_Net(),

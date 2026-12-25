@@ -111,3 +111,128 @@ def render_markdown(report):
         ])
     lines.append("")
     return "\n".join(lines)
+
+
+GRADES = {"high": "高", "unknown": "未测定", "review": "复核", "routine": "常规"}
+
+
+def render_scan_markdown(report):
+    summary = report["summary"]
+    source = "EDA 登记的差分网络" if report["source"] == "eda" else "端点清单"
+    lines = [
+        "# 整板差分路径扫描",
+        "",
+        "按{}扫描 {} 组，已测 {} 组，测量失败 {} 组，待指定端点 {} 组。".format(
+            source, summary["total"], summary["measured"], summary["errors"], summary["pending"]
+        ),
+        "",
+        "工程 {} · PCB {} · 中心线间距阈值 {:.3f} mm · 最大步长 {:.3f} mm · 长度差阈值 {:.3f} mm。".format(
+            report["projectUuid"], report["pcbUuid"], report["thresholdMm"], report["sampleStepMm"],
+            report["riskPolicy"]["reviewLengthDeltaMm"]),
+        "",
+        "| 差分对 | 复核优先级 | P/N 长度差 (mm) | 最大同层间距 (mm) | 过孔数 P/N | 双向超限区段 P/N |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    grades = {"high": "高", "review": "复核", "routine": "常规", "unknown": "未测定"}
+    grade_order = {"high": 0, "review": 1, "unknown": 2, "routine": 3}
+    pairs = sorted(report["pairs"], key=lambda item: (
+        grade_order[item["risk"]["grade"]],
+        -(item["risk"].get("maximumGapMm") or 0),
+        item["name"],
+    ))
+    for pair in pairs:
+        risk = pair["risk"]
+        name = _escape(pair["name"])
+        if pair["status"] == "error":
+            lines.append("| {} | 未测定 · 输入或路径错误 | — | — | — | — |".format(name))
+            continue
+        metrics = pair["metrics"]
+        gap = risk.get("maximumGapMm")
+        lines.append("| {} | {} | {:.4f} | {} | {} / {} | {} / {} |".format(
+            name, grades[risk["grade"]], metrics["lengthDeltaMm"],
+            "—" if gap is None else "{:.3f}".format(gap),
+            metrics["positiveViaCount"], metrics["negativeViaCount"],
+            metrics["forwardIntervals"], metrics["reverseIntervals"],
+        ))
+    if report["pending"]:
+        lines.extend([
+            "", "## 待指定端点", "",
+            "这些 EDA 差分网络存在多分支或端点数不匹配。请根据原理图指定两边的起终点。",
+            "", "| 网络对 | P 候选焊盘 | N 候选焊盘 |", "|---|---|---|",
+        ])
+        for item in report["pending"]:
+            lines.append("| {} | {} | {} |".format(
+                _escape(item["name"]), _escape("、".join(item["positivePads"]) or "—"),
+                _escape("、".join(item["negativePads"]) or "—"),
+            ))
+    lines.extend([
+        "", "## 判读", "",
+        "无法解析的焊盘或路径列为未测定。它们可能涉及模型尚未覆盖的几何或连接方式，不能据此断言 PCB 断路。",
+        "",
+        "已测路径中，多条可达路径或 P/N 过孔数不同列为高优先级。同层间距超阈值、长度差达到阈值、缺少同层对侧走线或无可比较采样点列为复核。",
+        "",
+        "几何优先级不代表阻抗、时序、串扰或制造合格结论。",
+    ])
+    for pair in pairs:
+        risk = pair["risk"]
+        if risk["findings"]:
+            lines.extend(["", "### " + _escape(pair["name"]), ""])
+            lines.extend("- " + _escape(item) for item in risk["findings"])
+            peak = risk.get("peak")
+            if peak:
+                lines.append("- 最大超限采样点在 {} 层坐标 {} mm，区段 {}。".format(
+                    _escape(peak["layer"]), _point(peak["pointMm"]), peak["interval"],
+                ))
+    return chr(10).join(lines + [""])
+
+
+def render_comparison_markdown(report):
+    lines = [
+        "# PCB 改版前后差异",
+        "",
+        "扫描 {} 组差分对，{} 组结果发生变化。几何指标或等级改善 {} 组、升高 {} 组。".format(
+            report["summary"]["total"], report["summary"]["changed"],
+            report["summary"]["improved"], report["summary"]["worsened"],
+        ),
+        "",
+        "| 差分对 | 变化 | 前后优先级 | 长度差变化 (mm) | 最大间距变化 (mm) | 路径变化 |",
+        "|---|---|---|---:|---:|---|",
+    ]
+    labels = {
+        "added": "新增", "removed": "移除", "improved": "改善",
+        "worsened": "升高", "changed": "数据变化", "unchanged": "无变化",
+    }
+    for item in sorted(report["pairs"], key=lambda entry: entry["change"] == "unchanged"):
+        before = GRADES.get(item.get("riskBefore"), "—")
+        after = GRADES.get(item.get("riskAfter"), "—")
+        length = item.get("lengthDeltaChangeMm")
+        gap = item.get("maximumGapChangeMm")
+        route_change = item.get("routeChanged")
+        if route_change is None:
+            routes = "—"
+        else:
+            changed_routes = [
+                role for role, changed in
+                (("P", route_change["positive"]), ("N", route_change["negative"]))
+                if changed
+            ]
+            routes = "/".join(changed_routes) or "—"
+        lines.append("| {} | {} | {} → {} | {} | {} | {} |".format(
+            _escape(item["name"]), labels[item["change"]], before, after,
+            "—" if length is None else "{:+.4f}".format(length),
+            "—" if gap is None else "{:+.3f}".format(gap),
+            routes,
+        ))
+    for item in report["pairs"]:
+        errors = ["{} {}".format(label, item[key]["error"]) for label, key in
+                  (("改前", "before"), ("改后", "after")) if item.get(key) and item[key].get("error")]
+        if errors:
+            lines.extend(["", "{} · {}".format(_escape(item["name"]), _escape(" / ".join(errors)))])
+    lines.extend([
+        "",
+        "变化量按改版后减改版前计算。负值表示长度差或最大间距缩小。",
+        "",
+        "同级时按最大间距、长度差、过孔数差、单侧层数和多路径提示判断方向。有增有减或仅路径形状改变时记为数据变化。",
+        "",
+    ])
+    return "\n".join(lines)

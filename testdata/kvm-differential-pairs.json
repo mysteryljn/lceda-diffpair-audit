@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "description": "KVM PCB1 archived differential endpoints",
+  "pairs": [
+    {
+      "positiveEnd": "U3.126",
+      "negativeStart": "U2.C7",
+      "name": "CSI_CK",
+      "negativeEnd": "U3.125",
+      "positiveStart": "U2.C8"
+    },
+    {
+      "positiveEnd": "U3.128",
+      "negativeStart": "U2.E7",
+      "name": "CSI_D0",
+      "negativeEnd": "U3.127",
+      "positiveStart": "U2.E8"
+    },
+    {
+      "positiveEnd": "U3.124",
+      "negativeStart": "U2.D7",
+      "name": "CSI_D1",
+      "negativeEnd": "U3.123",
+      "positiveStart": "U2.D8"
+    },
+    {
+      "positiveEnd": "U3.122",
+      "negativeStart": "U2.B7",
+      "name": "CSI_D2",
+      "negativeEnd": "U3.121",
+      "positiveStart": "U2.B8"
+    },
+    {
+      "positiveEnd": "U3.118",
+      "negativeStart": "U2.A7",
+      "name": "CSI_D3",
+      "negativeEnd": "U3.117",
+      "positiveStart": "U2.A8"
+    },
+    {
+      "positiveEnd": "U3.98",
+      "negativeStart": "J3.6",
+      "name": "ETH_RX",
+      "negativeEnd": "U3.97",
+      "positiveStart": "J3.3"
+    },
+    {
+      "positiveEnd": "U3.100",
+      "negativeStart": "J3.2",
+      "name": "ETH_TX",
+      "negativeEnd": "U3.99",
+      "positiveStart": "J3.1"
+    },
+    {
+      "positiveEnd": "U2.C1",
+      "negativeStart": "J2.12",
+      "name": "HD_CK",
+      "negativeEnd": "U2.C2",
+      "positiveStart": "J2.10"
+    },
+    {
+      "positiveEnd": "U2.D1",
+      "negativeStart": "J2.9",
+      "name": "HD_D0",
+      "negativeEnd": "U2.D2",
+      "positiveStart": "J2.7"
+    },
+    {
+      "positiveEnd": "U2.E1",
+      "negativeStart": "J2.6",
+      "name": "HD_D1",
+      "negativeEnd": "U2.E2",
+      "positiveStart": "J2.4"
+    },
+    {
+      "positiveEnd": "U2.F1",
+      "negativeStart": "J2.3",
+      "name": "HD_D2",
+      "negativeEnd": "U2.F2",
+      "positiveStart": "J2.1"
+    },
+    {
+      "positiveEnd": "U5.5",
+      "negativeStart": "J6.A7",
+      "name": "USB_DBG-A",
+      "negativeEnd": "U5.6",
+      "positiveStart": "J6.A6"
+    },
+    {
+      "positiveEnd": "U5.5",
+      "negativeStart": "J6.B7",
+      "name": "USB_DBG-B",
+      "negativeEnd": "U5.6",
+      "positiveStart": "J6.B6"
+    },
+    {
+      "positiveEnd": "U3.27",
+      "negativeStart": "J5.A7",
+      "name": "USB_HID-A",
+      "negativeEnd": "U3.26",
+      "positiveStart": "J5.A6"
+    },
+    {
+      "positiveEnd": "U3.27",
+      "negativeStart": "J5.B7",
+      "name": "USB_HID-B",
+      "negativeEnd": "U3.26",
+      "positiveStart": "J5.B6"
+    }
+  ]
+}
